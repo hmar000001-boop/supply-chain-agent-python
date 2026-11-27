@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 jobs:
   verify:
@@ -102,7 +103,7 @@ jobs:
           cp "$changed_file_list" "$correction_root/PATCH_FILES.txt"
           tar -czf "$RUNNER_TEMP/ruff-format-correction.tar.gz" -C "$correction_root" .
           echo "changed=true" >> "$GITHUB_OUTPUT"
-          echo "Formatter correction artifact prepared. The repository source still needs the artifact's files committed."
+          echo "Formatter correction artifact prepared. If the test suites pass, CI will commit this exact formatted source."
 
 
       - name: Run non-PostgreSQL unit and framework tests
@@ -120,13 +121,45 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Require Ruff formatting changes to be committed
+      - name: Commit Ruff formatting and dispatch verification on the committed revision
+        if: success() && steps.ruff_format.outputs.changed == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if ! git diff --quiet -- '*.py'; then
-            echo "::error::Ruff had to change Python files in the temporary CI workspace. Download the ruff-format-correction-${GITHUB_RUN_NUMBER} artifact and commit the included files."
-            git diff --stat -- '*.py'
+          set -euo pipefail
+
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            echo "::error::Ruff formatting was applied in CI, but automatic commits are disabled for pull requests. The ruff-format-correction artifact contains the exact formatted file(s)."
             exit 1
           fi
+
+          mapfile -t formatted_files < <(
+            git diff --name-only --diff-filter=ACMRT -- '*.py' | sort -u
+          )
+          if [[ ${#formatted_files[@]} -eq 0 ]]; then
+            echo "::error::Ruff reported formatting changes, but no changed Python files remain to commit."
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "${formatted_files[@]}"
+          git commit -m "style: apply Ruff formatting"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+          # A push made with GITHUB_TOKEN does not start another push-triggered
+          # workflow. Explicit workflow_dispatch queues validation of the new commit.
+          api_url="${GITHUB_API_URL:-https://api.github.com}"
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Accept: application/vnd.github+json" \
+            --header "Authorization: Bearer ${GH_TOKEN}" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            "${api_url}/repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/dispatches" \
+            --data "{\"ref\":\"${GITHUB_REF_NAME}\"}"
+
+          echo "Ruff's exact formatting changes were committed. A new workflow_dispatch run was queued to validate the committed revision."
 
       - name: Upload bootstrapped dependency lock
         if: always() && steps.dependency_lock.outputs.mode == 'bootstrap' && hashFiles('uv.lock') != ''
