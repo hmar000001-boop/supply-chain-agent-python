@@ -70,14 +70,63 @@ jobs:
       - name: Ruff lint
         run: uv run ruff check .
 
-      - name: Ruff format check
-        run: uv run ruff format --check .
+      - name: Ruff format and prepare correction artifact
+        id: ruff_format
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "changed=false" >> "$GITHUB_OUTPUT"
+
+          if uv run ruff format --check .; then
+            echo "Ruff formatting is already clean."
+            exit 0
+          fi
+
+          echo "::warning::Ruff found formatting changes. Applying the pinned Ruff formatter in the CI workspace and packaging the exact corrected files."
+          uv run ruff format .
+          uv run ruff format --check .
+
+          changed_file_list="$RUNNER_TEMP/ruff-format-changed-files.txt"
+          git diff --name-only --diff-filter=ACMRT -- '*.py' | sort -u > "$changed_file_list"
+          if [[ ! -s "$changed_file_list" ]]; then
+            echo "::error::Ruff reported formatting differences but no changed Python files were found."
+            exit 1
+          fi
+
+          correction_root="$RUNNER_TEMP/ruff-format-correction"
+          mkdir -p "$correction_root"
+          while IFS= read -r source_file; do
+            mkdir -p "$correction_root/$(dirname "$source_file")"
+            cp "$source_file" "$correction_root/$source_file"
+          done < "$changed_file_list"
+          cp "$changed_file_list" "$correction_root/PATCH_FILES.txt"
+          tar -czf "$RUNNER_TEMP/ruff-format-correction.tar.gz" -C "$correction_root" .
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "Formatter correction artifact prepared. The repository source still needs the artifact's files committed."
+
 
       - name: Run non-PostgreSQL unit and framework tests
         run: uv run pytest -m "not integration"
 
       - name: Run PostgreSQL checkpointer integration test
         run: uv run pytest -m integration
+
+      - name: Upload Ruff formatting correction
+        if: always() && steps.ruff_format.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ruff-format-correction-${{ github.run_number }}
+          path: ${{ runner.temp }}/ruff-format-correction.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Require Ruff formatting changes to be committed
+        run: |
+          if ! git diff --quiet -- '*.py'; then
+            echo "::error::Ruff had to change Python files in the temporary CI workspace. Download the ruff-format-correction-${GITHUB_RUN_NUMBER} artifact and commit the included files."
+            git diff --stat -- '*.py'
+            exit 1
+          fi
 
       - name: Upload bootstrapped dependency lock
         if: always() && steps.dependency_lock.outputs.mode == 'bootstrap' && hashFiles('uv.lock') != ''
