@@ -1,15 +1,18 @@
 # M0 Validation Report — Python Foundation
 
 **Review date:** 2026-11-27  
-**Status:** PARTIALLY VERIFIED — M0 IS NOT ACCEPTED  
+**Status:** PARTIALLY VERIFIED — M0 IS NOT ACCEPTED (lock bootstrap correction prepared)  
 **Scope:** initial repository foundation, Java-to-Python mapping, and framework proof-of-fit harness
 
 ## Summary
 
 The initial Python repository structure, source-to-Python mapping, architecture decisions, proof tests,
-and CI workflow have been prepared. Static syntax and configuration checks pass. The decisive
-framework and PostgreSQL tests could not execute in this environment because the required packages
-are not installed, package-index access is unavailable, and no local PostgreSQL/Docker service exists.
+and CI workflow have been prepared. Static syntax and configuration checks pass. The first GitHub Actions
+run exposed a packaging omission: the repository did not contain `uv.lock`, while CI required it with
+`uv lock --check`. The workflow has now been corrected to bootstrap a real lock on the first run, continue with locked
+installation and tests, upload the generated file as an artifact even if a later test fails, and enforce
+strict checking after that generated lock is committed. The decisive
+framework and PostgreSQL tests have not yet been independently confirmed in this environment.
 
 No framework integration, database persistence, lint, format, or remote CI result is represented as
 passing.
@@ -25,8 +28,8 @@ passing.
 | LangChain structured-output proof | BLOCKED | Pytest collection reports `ModuleNotFoundError: langchain_openai`. |
 | PostgreSQL checkpoint/resume | BLOCKED | LangGraph/Psycopg packages and a PostgreSQL service are unavailable locally. |
 | Ruff lint and format | BLOCKED | Ruff is not installed and cannot be downloaded in this session. |
-| Dependency lock generation | BLOCKED | `uv lock --offline` reports required packages are not cached. Online resolution also failed because package-index DNS access is unavailable. |
-| Remote GitHub Actions | NOT RUN | No GitHub remote/repository or CI run has been created for this scaffold. |
+| Dependency lock generation | BLOCKED LOCALLY | `uv lock --offline` reports required packages are not cached. Online resolution failed because package-index DNS access is unavailable. The first GitHub Actions run can now generate and upload the real lock. |
+| Remote GitHub Actions | PARTIAL | User-provided run reached `uv lock --check` and failed because `uv.lock` was absent. The workflow correction is prepared but its next remote run is not yet observed. |
 
 ## Exact commands attempted
 
@@ -42,17 +45,20 @@ pinned dependencies from cache.
 
 ## Required steps before M0 acceptance
 
-1. Run `uv lock` with access to the configured Python package index and review/commit `uv.lock`.
-2. Run `uv sync --all-groups --locked` on Python 3.13.
-3. Run Ruff lint and formatting checks.
-4. Run all non-integration proof tests.
-5. Run the PostgreSQL checkpointer interrupt/resume test against PostgreSQL 16.
-6. Push the repository and obtain a green GitHub Actions run.
+1. Push the corrected workflow. On the first successful dependency-resolution run, download the
+   `uv-lock-bootstrap-*` artifact from GitHub Actions and commit its `uv.lock` at the repository root.
+2. Confirm a subsequent run executes `uv lock --check` against the committed lock.
+3. Run/confirm `uv sync --all-groups --locked` on Python 3.13.
+4. Run Ruff lint and formatting checks.
+5. Run all non-integration proof tests.
+6. Run the PostgreSQL checkpointer interrupt/resume test against PostgreSQL 16.
 7. Review actual framework versions and any API differences surfaced by the executed tests; update
    the proof harness if needed, then rerun the complete checks.
 
-The CI workflow deliberately runs `uv lock --check` and `uv sync --locked`, so a missing or stale
-lockfile blocks acceptance rather than silently resolving a different dependency graph.
+The CI workflow now has an explicitly temporary first-run bootstrap path. If `uv.lock` exists, it runs
+`uv lock --check`; if it is absent, it runs `uv lock`, proceeds with `uv sync --locked` and the tests, then
+uploads the generated file as an artifact (also when a later test fails). M0 is still not accepted until that
+artifact is committed and a later run proves that strict committed-lock validation succeeds.
 
 ## Scope assurance
 

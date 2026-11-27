@@ -40,15 +40,19 @@ Versions are pinned in `pyproject.toml`; `uv.lock` is the resolved transitive de
 
 ## Setup
 
-The source archive intentionally does not include a fabricated dependency lock. Generate the lock
-with a working package-index connection, review it, and commit `uv.lock` before treating this
-repository as reproducible or expecting CI to pass.
+The source archive does not fabricate a dependency lock. Generate the real lock with a working
+package-index connection, review it, and commit `uv.lock` before treating the repository as fully
+reproducible. On the first GitHub Actions run only, CI bootstraps a temporary lock and uploads it as
+the `uv-lock-bootstrap-*` artifact so it can be added to the repository. Once `uv.lock` is committed,
+CI switches to strict `uv lock --check` validation and never silently regenerates it.
 
 ```bash
 uv lock
 uv sync --all-groups --locked
 cp .env.example .env
 ```
+
+See [`docs/LOCKFILE_BOOTSTRAP.md`](docs/LOCKFILE_BOOTSTRAP.md) for the first-run artifact procedure.
 
 Run the proof-of-fit tests that do not require PostgreSQL:
 

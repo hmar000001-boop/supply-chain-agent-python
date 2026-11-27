@@ -48,8 +48,18 @@ jobs:
             pyproject.toml
             uv.lock
 
-      - name: Verify committed dependency lock
-        run: uv lock --check
+      - name: Verify committed dependency lock or bootstrap it once
+        id: dependency_lock
+        shell: bash
+        run: |
+          if [[ -f uv.lock ]]; then
+            echo "mode=committed" >> "$GITHUB_OUTPUT"
+            uv lock --check
+          else
+            echo "::warning::uv.lock is not committed yet. Generating a temporary lock for this bootstrap run. Download the uv-lock-bootstrap artifact and commit uv.lock; subsequent runs will enforce uv lock --check."
+            echo "mode=bootstrap" >> "$GITHUB_OUTPUT"
+            uv lock
+          fi
 
       - name: Install project and development dependencies
         run: uv sync --all-groups --locked
@@ -68,3 +78,12 @@ jobs:
 
       - name: Run PostgreSQL checkpointer integration test
         run: uv run pytest -m integration
+
+      - name: Upload bootstrapped dependency lock
+        if: always() && steps.dependency_lock.outputs.mode == 'bootstrap' && hashFiles('uv.lock') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: uv-lock-bootstrap-${{ github.run_number }}
+          path: uv.lock
+          if-no-files-found: error
+          retention-days: 14
