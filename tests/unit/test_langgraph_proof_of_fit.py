@@ -98,8 +98,7 @@ def build_b2_parent_graph():
         child_result = child_graph.invoke(child_input)
         # Reject the child result if the authoritative parent memory advanced during investigation.
         parent_is_current = (
-            state["working_memory_version_at_impasse"]
-            == state["working_memory_version_at_return"]
+            state["working_memory_version_at_impasse"] == state["working_memory_version_at_return"]
         )
         disposition = (
             "RETURNABLE"
