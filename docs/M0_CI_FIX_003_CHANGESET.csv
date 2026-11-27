@@ -1,0 +1,5 @@
+path,change,purpose
+tests/unit/test_langgraph_proof_of_fit.py,Modified,"Shorten capability-scope assertion without changing behavior; address Ruff format check"
+README.md,Modified,"Reflect latest user-reported CI progression and remaining format validation"
+docs/M0_VALIDATION_REPORT.md,Modified,"Record CI evidence and distinguish confirmed prior steps from pending tests"
+ docs/M0_CI_FIX_003_RUFF_FORMAT.md,Added,"Document Ruff formatter finding, correction and validation limits"

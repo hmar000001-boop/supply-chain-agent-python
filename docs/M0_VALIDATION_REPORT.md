@@ -1,7 +1,7 @@
 # M0 Validation Report — Python Foundation
 
 **Review date:** 2026-11-27  
-**Status:** PARTIALLY VERIFIED — M0 IS NOT ACCEPTED (lock bootstrap and Ruff import-order corrections prepared)  
+**Status:** PARTIALLY VERIFIED — M0 IS NOT ACCEPTED (lock bootstrap and Ruff lint progressed; format correction prepared)  
 **Scope:** initial repository foundation, Java-to-Python mapping, and framework proof-of-fit harness
 
 ## Summary
@@ -14,10 +14,12 @@ installation and tests, upload the generated file as an artifact even if a later
 strict checking after that generated lock is committed. The decisive
 framework and PostgreSQL tests have not yet been independently confirmed in this environment.
 
-No framework integration, database persistence, lint, format, or complete remote CI result is represented as
-passing. The subsequent user-reported CI run progressed beyond dependency setup and reported one Ruff `I001`
-import-order finding in `tests/integration/test_postgres_checkpoint_resume.py`; that import order has been corrected
-in the current source change-set, but Ruff has not been rerun against the corrected file in this environment.
+No framework integration, database persistence, formatter, or complete remote CI result is represented as passing.
+The user subsequently supplied a CI log that reached `ruff format --check .` and reported that
+`tests/unit/test_langgraph_proof_of_fit.py` would be reformatted. Because the workflow reached this step, the
+preceding lock validation, dependency installation, and Ruff lint step completed in that run. The current change-set
+shortens the only long assertion by assigning the expected capability reference to a local variable. This is
+behavior-neutral. Ruff itself is unavailable locally, so the formatter correction still requires remote confirmation.
 
 ## Results
 
@@ -29,7 +31,8 @@ in the current source change-set, but Ruff has not been rerun against the correc
 | LangGraph proof tests | BLOCKED | Pytest collection reports `ModuleNotFoundError: langgraph`. |
 | LangChain structured-output proof | BLOCKED | Pytest collection reports `ModuleNotFoundError: langchain_openai`. |
 | PostgreSQL checkpoint/resume | BLOCKED | LangGraph/Psycopg packages and a PostgreSQL service are unavailable locally. |
-| Ruff lint and format | PENDING REMOTE RECHECK | User-reported CI identified `I001` in the PostgreSQL integration test; import order corrected in this change-set. Local Ruff is unavailable, so the correction still requires a GitHub Actions rerun. |
+| Ruff lint | PASS, based on workflow progression | The user-provided CI run reached `ruff format --check .`, so the preceding `ruff check .` step completed. The earlier `I001` was corrected. |
+| Ruff format | CORRECTION PREPARED, REMOTE RECHECK REQUIRED | CI reported only `tests/unit/test_langgraph_proof_of_fit.py` would be reformatted. The long capability-reference assertion is shortened via a local variable. Ruff is unavailable locally. |
 | Dependency lock generation | BLOCKED LOCALLY | `uv lock --offline` reports required packages are not cached. Online resolution failed because package-index DNS access is unavailable. The first GitHub Actions run can now generate and upload the real lock. |
 | Remote GitHub Actions | PARTIAL | First run exposed missing `uv.lock`; bootstrap workflow was prepared. A later user-provided run progressed to `ruff check` and reported `I001`; current change-set corrects that import ordering. Full CI is still not green/confirmed. |
 
@@ -51,16 +54,17 @@ pinned dependencies from cache.
    `uv-lock-bootstrap-*` artifact from GitHub Actions and commit its `uv.lock` at the repository root.
 2. Confirm a subsequent run executes `uv lock --check` against the committed lock.
 3. Run/confirm `uv sync --all-groups --locked` on Python 3.13.
-4. Apply the Ruff `I001` import-order correction in this change-set, then rerun Ruff lint and formatting checks.
+4. Apply the Ruff `I001` import-order correction and the current Ruff formatting correction, then rerun Ruff lint and formatting checks.
 5. Run all non-integration proof tests.
 6. Run the PostgreSQL checkpointer interrupt/resume test against PostgreSQL 16.
 7. Review actual framework versions and any API differences surfaced by the executed tests; update
    the proof harness if needed, then rerun the complete checks.
 
-The CI workflow now has an explicitly temporary first-run bootstrap path. If `uv.lock` exists, it runs
+The CI workflow has an explicitly temporary first-run bootstrap path. If `uv.lock` exists, it runs
 `uv lock --check`; if it is absent, it runs `uv lock`, proceeds with `uv sync --locked` and the tests, then
-uploads the generated file as an artifact (also when a later test fails). M0 is still not accepted until that
-artifact is committed and a later run proves that strict committed-lock validation succeeds.
+uploads the generated file as an artifact (also when a later test fails). The latest user-provided run progressed
+past lock validation and Ruff lint to the format check. M0 remains unaccepted until the formatter, unit tests,
+PostgreSQL integration test, and complete remote CI all pass.
 
 ## Scope assurance
 

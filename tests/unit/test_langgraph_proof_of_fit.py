@@ -170,7 +170,8 @@ def test_b2_child_receives_references_not_parent_objective_or_capabilities() -> 
     assert result["case_id"] == "b2:exec-1:REQ-09"
     assert result["investigation_reference"].startswith("investigation:")
     assert result["objective_fingerprint"] == parent_input["objective_fingerprint"]
-    assert result["capability_scope_reference"] == parent_input["capability_scope_reference"]
+    capability_scope_reference = parent_input["capability_scope_reference"]
+    assert result["capability_scope_reference"] == capability_scope_reference
 
 
 def test_b2_child_result_is_rejected_when_parent_version_changes() -> None:

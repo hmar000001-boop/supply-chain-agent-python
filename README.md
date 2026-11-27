@@ -5,7 +5,7 @@ CoALA and Fan & Lan. It is the Python counterpart to the existing Java 21 applic
 LangGraph and LangChain Python while preserving the application's important behavioral and
 architectural boundaries.
 
-**Status:** M0 foundation prepared; the latest user-reported CI run passed dependency setup and reached Ruff, which reported an import-order finding (I001). A source-level correction is prepared; complete M0 validation remains pending.
+**Status:** M0 foundation prepared; user-reported CI has progressed past lock validation and Ruff lint. The latest run reports one formatting difference in `tests/unit/test_langgraph_proof_of_fit.py`; a behavior-neutral source correction is prepared. Complete M0 validation remains pending.
 This repository is not yet the complete application described by the Java edition.
 
 ## Scope and non-goals
