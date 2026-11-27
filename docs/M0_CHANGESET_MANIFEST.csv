@@ -32,3 +32,4 @@ tests/unit/__init__.py,Python source/test,M0 framework proof-of-fit test harness
 tests/unit/test_langchain_structured_output.py,Python source/test,M0 framework proof-of-fit test harness
 tests/unit/test_langgraph_proof_of_fit.py,Python source/test,M0 framework proof-of-fit test harness
 docs/LOCKFILE_BOOTSTRAP.md,Project documentation,First-run GitHub Actions dependency-lock artifact and commit procedure
+tests/integration/test_postgres_checkpoint_resume.py,Python source/test,"Ruff I001 correction: sort LangGraph imports in isort order"

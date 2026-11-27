@@ -1,7 +1,7 @@
 # M0 Validation Report — Python Foundation
 
 **Review date:** 2026-11-27  
-**Status:** PARTIALLY VERIFIED — M0 IS NOT ACCEPTED (lock bootstrap correction prepared)  
+**Status:** PARTIALLY VERIFIED — M0 IS NOT ACCEPTED (lock bootstrap and Ruff import-order corrections prepared)  
 **Scope:** initial repository foundation, Java-to-Python mapping, and framework proof-of-fit harness
 
 ## Summary
@@ -14,8 +14,10 @@ installation and tests, upload the generated file as an artifact even if a later
 strict checking after that generated lock is committed. The decisive
 framework and PostgreSQL tests have not yet been independently confirmed in this environment.
 
-No framework integration, database persistence, lint, format, or remote CI result is represented as
-passing.
+No framework integration, database persistence, lint, format, or complete remote CI result is represented as
+passing. The subsequent user-reported CI run progressed beyond dependency setup and reported one Ruff `I001`
+import-order finding in `tests/integration/test_postgres_checkpoint_resume.py`; that import order has been corrected
+in the current source change-set, but Ruff has not been rerun against the corrected file in this environment.
 
 ## Results
 
@@ -27,9 +29,9 @@ passing.
 | LangGraph proof tests | BLOCKED | Pytest collection reports `ModuleNotFoundError: langgraph`. |
 | LangChain structured-output proof | BLOCKED | Pytest collection reports `ModuleNotFoundError: langchain_openai`. |
 | PostgreSQL checkpoint/resume | BLOCKED | LangGraph/Psycopg packages and a PostgreSQL service are unavailable locally. |
-| Ruff lint and format | BLOCKED | Ruff is not installed and cannot be downloaded in this session. |
+| Ruff lint and format | PENDING REMOTE RECHECK | User-reported CI identified `I001` in the PostgreSQL integration test; import order corrected in this change-set. Local Ruff is unavailable, so the correction still requires a GitHub Actions rerun. |
 | Dependency lock generation | BLOCKED LOCALLY | `uv lock --offline` reports required packages are not cached. Online resolution failed because package-index DNS access is unavailable. The first GitHub Actions run can now generate and upload the real lock. |
-| Remote GitHub Actions | PARTIAL | User-provided run reached `uv lock --check` and failed because `uv.lock` was absent. The workflow correction is prepared but its next remote run is not yet observed. |
+| Remote GitHub Actions | PARTIAL | First run exposed missing `uv.lock`; bootstrap workflow was prepared. A later user-provided run progressed to `ruff check` and reported `I001`; current change-set corrects that import ordering. Full CI is still not green/confirmed. |
 
 ## Exact commands attempted
 
@@ -49,7 +51,7 @@ pinned dependencies from cache.
    `uv-lock-bootstrap-*` artifact from GitHub Actions and commit its `uv.lock` at the repository root.
 2. Confirm a subsequent run executes `uv lock --check` against the committed lock.
 3. Run/confirm `uv sync --all-groups --locked` on Python 3.13.
-4. Run Ruff lint and formatting checks.
+4. Apply the Ruff `I001` import-order correction in this change-set, then rerun Ruff lint and formatting checks.
 5. Run all non-integration proof tests.
 6. Run the PostgreSQL checkpointer interrupt/resume test against PostgreSQL 16.
 7. Review actual framework versions and any API differences surfaced by the executed tests; update

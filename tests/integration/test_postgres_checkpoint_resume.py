@@ -6,8 +6,8 @@ import os
 import uuid
 
 import pytest
-from langgraph.types import Command
 from langgraph.checkpoint.postgres import PostgresSaver
+from langgraph.types import Command
 
 from tests.unit.test_langgraph_proof_of_fit import ApprovalState, build_approval_graph
 
