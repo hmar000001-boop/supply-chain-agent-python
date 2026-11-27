@@ -31,11 +31,20 @@ outcomes; Ruff lint/format and the complete pre-existing M0 framework/PostgreSQL
 
 ## M2 — CoALA memory, actions and planning
 
-Implement the four memory responsibilities, scope and lifecycle rules, internal/external action
-ports, retrieval and write actions, model adapter contracts, and the three separate planning
-strategies.
+**Status:** IMPLEMENTED LOCALLY; awaiting GitHub Actions validation.
 
-**Acceptance:** memory/action/planner tests pass; planning remains unable to bypass domain authority.
+Implemented the four separate memory stores and lifecycles, exact retrieval and store-specific
+retention, typed internal/perception/grounding actions, capability/resource authorization,
+precondition/idempotency ordering, bounded evidence-aware reasoning contracts, and three independent
+simulator-grounded planning strategies (CoT-style sequential, bounded ToT-inspired search and
+seeded RAP-inspired MCTS). Planning remains proposal-only and cannot bypass the action dispatcher.
+
+**Local result:** 73 combined M1+M2 focused tests pass (35 M1 + 38 M2); Python compilation and AST
+parsing pass. Ruff and complete repository CI must be confirmed by GitHub Actions.
+
+**Acceptance:** complete GitHub Actions workflow green, including the existing M0 framework/PostgreSQL
+proof tests and all M1+M2 suites. PostgreSQL memory/action repositories and durable planner-session
+checkpoints remain M5; LangGraph graph composition remains M4.
 
 ## M3 — Fan & Lan mechanisms
 

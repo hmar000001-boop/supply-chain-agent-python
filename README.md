@@ -6,9 +6,10 @@ LangGraph and LangChain Python while preserving the application's important beha
 architectural boundaries.
 
 **Status:** M0 (framework foundation) accepted after the user confirmed that GitHub Actions CI is
-green on 2026-11-27. M1 (domain foundation and deterministic simulator) is implemented in this
-change-set; its 35 focused domain/simulator tests pass locally. M1 remains pending the repository's
-GitHub Actions run. The complete application is not yet implemented.
+green on 2026-11-27. M1 (domain foundation and deterministic simulator) and M2 (CoALA memory,
+actions and planning) are implemented locally. The combined focused M1+M2 suite has 73 passing
+tests. The M2 change-set is awaiting the repository's complete GitHub Actions validation. The full
+application is not yet implemented.
 
 ## Scope and non-goals
 
@@ -110,13 +111,28 @@ parsing. This is not yet a claim that the M1 GitHub Actions run has passed. See
 [`docs/M1_TEST_COVERAGE_MAP.md`](docs/M1_TEST_COVERAGE_MAP.md), and
 [`docs/M1_VALIDATION_REPORT.md`](docs/M1_VALIDATION_REPORT.md).
 
+## M2 — CoALA memory, actions and planning
+
+M2 adds separate working, episodic, semantic and procedural memory services; exact retrieval and
+store-specific retention; capability- and resource-scoped action dispatch; typed internal memory
+operations; immutable simulator observation and version-checked simulated grounding; and three
+independent planning strategies (sequential CoT-style, bounded ToT-inspired search, and seeded
+RAP-inspired MCTS). Planning returns replay-validated proposals and cannot execute or authorize its
+own actions. The action ledger and all memory adapters are currently in-memory implementations.
+
+See [`docs/M2_MEMORY_ACTIONS_PLANNING.md`](docs/M2_MEMORY_ACTIONS_PLANNING.md),
+[`docs/M2_JAVA_TO_PYTHON_MAPPING.md`](docs/M2_JAVA_TO_PYTHON_MAPPING.md), and
+[`docs/M2_VALIDATION_REPORT.md`](docs/M2_VALIDATION_REPORT.md).
+
 ## Remaining implementation boundary
 
-M1 does not implement CoALA memory services, planning strategies, Fan & Lan mechanism services,
-LangGraph application nodes, domain PostgreSQL repositories, or evaluation runners. These are
-later milestones. A `SupplyChainSnapshot` is an immutable simulation view, not a transactional
-database or authorization boundary. A `SimulationEffect` describes a modeled transition; it is
-not evidence that an external operation occurred.
+M2 does not yet implement Fan & Lan mechanism services (M3), the LangGraph cognitive-cycle runtime
+and LangChain production adapters (M4), PostgreSQL memory/action repositories or durable planner
+sessions (M5), or the integrated application and evaluation runners (M6). A
+`SupplyChainSnapshot` is an immutable simulation view, not a transactional database or authorization
+boundary. A `SimulationEffect` describes a modeled transition; it is not evidence that an external
+operation occurred. In-memory M2 repositories do not provide restart durability or distributed
+fencing.
 
 ## Source baseline
 
