@@ -2,28 +2,32 @@
 
 ## M0 — Baseline and framework proof-of-fit
 
-**Status:** foundation authored; static checks passed; framework/database execution and lockfile validation blocked by this environment. M0 is not accepted.
+**Status:** ACCEPTED on 2026-11-27, based on the user's confirmation that the complete GitHub
+Actions CI workflow is green.
 
 - Archive hashes, authoritative Java source and active book build tree recorded.
 - Java module responsibilities mapped to Python packages.
-- LangGraph subgraph and approval interrupt proof tests authored.
-- LangChain structured-output proof authored with a mocked HTTP provider.
-- PostgreSQL checkpointer reconstruction test authored for CI.
-- Python syntax compilation and TOML parsing passed.
-- `uv.lock` and actual framework/PostgreSQL test results remain outstanding; see `M0_PROOF_OF_FIT.md`.
+- LangGraph subgraph and approval interrupt proof tests implemented.
+- LangChain structured-output proof implemented with a mocked HTTP provider.
+- PostgreSQL checkpointer reconstruction test implemented and included in the green CI run.
+- Dependency lock, Ruff lint/format, Python 3.13 tests and PostgreSQL CI gate accepted by the user.
 
-**Acceptance:** committed `uv.lock`; all unit/framework tests pass on Python 3.13; PostgreSQL
-checkpoint/resume integration passes on PostgreSQL 16; package/lint/format checks pass; evidence
-report records exact dependency versions and source hashes.
+The acceptance evidence is the user's report of a green GitHub Actions run; it was not executed by
+this local authoring environment. See `M0_VALIDATION_REPORT.md` for that distinction.
 
 ## M1 — Domain foundation and deterministic simulator
+
+**Status:** IMPLEMENTED LOCALLY; awaiting GitHub Actions validation.
 
 Port business entities, typed values, immutable/versioned snapshots, constraints, commands,
 deterministic transitions and scenario fixtures. Preserve money/quantity precision, validation,
 rejection semantics and simulator determinism.
 
-**Acceptance:** domain and simulator contract tests pass, including matching fixtures against the
-Java reference outcomes.
+**Local result:** 35 focused domain/simulator tests pass; source/test compilation and AST parsing
+pass. Ruff and the full repository CI are still to be confirmed by GitHub Actions.
+
+**Acceptance:** domain and simulator contract tests pass in CI, including Java-reference fixture
+outcomes; Ruff lint/format and the complete pre-existing M0 framework/PostgreSQL suite remain green.
 
 ## M2 — CoALA memory, actions and planning
 

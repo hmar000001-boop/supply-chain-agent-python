@@ -1,0 +1,34 @@
+status,path,description
+Added,src/supply_chain_agent/domain/common.py,"Domain violation, Decimal money and quantity primitives"
+Added,src/supply_chain_agent/domain/identifiers.py,Strongly typed entity identifier values
+Added,src/supply_chain_agent/domain/enums.py,"Canonical domain statuses, priorities, types and constraints"
+Added,src/supply_chain_agent/domain/catalog.py,Products and time-bounded substitution qualification
+Added,src/supply_chain_agent/domain/disruption.py,Typed disruption observation
+Added,src/supply_chain_agent/domain/inventory.py,"Inventory locations, lots and reservations"
+Added,src/supply_chain_agent/domain/supplier.py,"Supplier identity, product qualifications and capacities"
+Added,src/supply_chain_agent/domain/orders.py,"Customer orders, demand and fulfillment state"
+Added,src/supply_chain_agent/domain/procurement.py,Purchase orders and receipt lifecycle invariants
+Added,src/supply_chain_agent/domain/logistics.py,"Routes, carriers, shipments and fulfillment allocations"
+Added,src/supply_chain_agent/domain/recovery.py,"Typed recovery objectives, constraints and proposals"
+Added,src/supply_chain_agent/domain/world.py,Immutable versioned world aggregate and cross-entity validation
+Modified,src/supply_chain_agent/domain/__init__.py,Explicit stable domain exports without wildcard import
+Added,src/supply_chain_agent/simulator/commands.py,Nine typed simulation commands
+Added,src/supply_chain_agent/simulator/effects.py,Immutable audit descriptions of modeled effects
+Added,src/supply_chain_agent/simulator/result.py,Version-checked simulation transition result
+Added,src/supply_chain_agent/simulator/engine.py,Pure deterministic simulation transition engine
+Modified,src/supply_chain_agent/simulator/__init__.py,"Public simulator command, effect, result and engine exports"
+Added,tests/support/__init__.py,Shared test-support package
+Added,tests/support/scenarios.py,Deterministic fixture matching Java ScenarioFixtures
+Added,tests/unit/domain/test_values.py,Money and quantity behavior
+Added,tests/unit/domain/test_aggregate_invariants.py,"Purchase-order, snapshot and collection identity invariants"
+Added,tests/unit/domain/test_snapshot_shipment_invariants.py,"Substitute, in-flight and delivered shipment invariants"
+Added,tests/unit/simulator/test_supply_chain_simulator.py,"Nine command behavior, rejection and replay tests"
+Modified,README.md,"M0 accepted status, M1 scope, setup and validation instructions"
+Modified,docs/MILESTONES.md,M0 acceptance and M1 current status
+Modified,docs/M0_VALIDATION_REPORT.md,M0 acceptance based on user-reported green CI
+Modified,docs/LOCKFILE_BOOTSTRAP.md,Mark initial dependency lock bootstrap as historical
+Added,docs/M1_DOMAIN_AND_SIMULATOR.md,"Domain behavior, invariants, commands and boundaries"
+Added,docs/M1_TEST_COVERAGE_MAP.md,Java test method to Python regression mapping
+Added,docs/M1_VALIDATION_REPORT.md,Local M1 checks and outstanding CI acceptance gate
+Added,docs/M1_CHANGESET_MANIFEST.csv,M1 file-level change manifest
+Added,M1_APPLY_INSTRUCTIONS.md,Phone-friendly change-only application steps; retains existing uv.lock and CI workflow
