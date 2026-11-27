@@ -1,0 +1,33 @@
+path,category,purpose
+.env.example,Project configuration,"Python environment, dependencies, environment variables or exclusions"
+.github/workflows/ci.yml,CI workflow,"Python 3.13, locked dependencies, Ruff, pytest and PostgreSQL checks"
+.gitignore,Project configuration,"Python environment, dependencies, environment variables or exclusions"
+.python-version,Project configuration,"Python environment, dependencies, environment variables or exclusions"
+README.md,Project documentation,Initial Python repository overview and developer commands
+docs/M0_JAVA_TO_PYTHON_BEHAVIOR_MAP.md,Project documentation,"M0 baseline, behavioral mapping, validation and milestone documentation"
+docs/M0_PROOF_OF_FIT.md,Project documentation,"M0 baseline, behavioral mapping, validation and milestone documentation"
+docs/M0_VALIDATION_REPORT.md,Project documentation,"M0 baseline, behavioral mapping, validation and milestone documentation"
+docs/MILESTONES.md,Project documentation,"M0 baseline, behavioral mapping, validation and milestone documentation"
+docs/SOURCE_BASELINE.md,Project documentation,"M0 baseline, behavioral mapping, validation and milestone documentation"
+docs/decisions/ADR-0001-runtime-ownership.md,Architecture decision,M0 architecture boundary decision record
+docs/decisions/ADR-0002-state-and-persistence-boundaries.md,Architecture decision,M0 architecture boundary decision record
+docs/decisions/ADR-0003-python-package-boundaries.md,Architecture decision,M0 architecture boundary decision record
+pyproject.toml,Project configuration,"Python environment, dependencies, environment variables or exclusions"
+src/supply_chain_agent/__init__.py,Python source/test,Python package boundary placeholder for later milestones
+src/supply_chain_agent/actions/__init__.py,Python source/test,Python package boundary placeholder for later milestones
+src/supply_chain_agent/application/__init__.py,Python source/test,Python package boundary placeholder for later milestones
+src/supply_chain_agent/contracts/__init__.py,Python source/test,Python package boundary placeholder for later milestones
+src/supply_chain_agent/domain/__init__.py,Python source/test,Python package boundary placeholder for later milestones
+src/supply_chain_agent/evaluation/__init__.py,Python source/test,Python package boundary placeholder for later milestones
+src/supply_chain_agent/mechanisms/__init__.py,Python source/test,Python package boundary placeholder for later milestones
+src/supply_chain_agent/memory/__init__.py,Python source/test,Python package boundary placeholder for later milestones
+src/supply_chain_agent/persistence/__init__.py,Python source/test,Python package boundary placeholder for later milestones
+src/supply_chain_agent/planning/__init__.py,Python source/test,Python package boundary placeholder for later milestones
+src/supply_chain_agent/runtime/__init__.py,Python source/test,Python package boundary placeholder for later milestones
+src/supply_chain_agent/simulator/__init__.py,Python source/test,Python package boundary placeholder for later milestones
+tests/__init__.py,Python source/test,M0 framework proof-of-fit test harness
+tests/integration/__init__.py,Python source/test,M0 framework proof-of-fit test harness
+tests/integration/test_postgres_checkpoint_resume.py,Python source/test,M0 framework proof-of-fit test harness
+tests/unit/__init__.py,Python source/test,M0 framework proof-of-fit test harness
+tests/unit/test_langchain_structured_output.py,Python source/test,M0 framework proof-of-fit test harness
+tests/unit/test_langgraph_proof_of_fit.py,Python source/test,M0 framework proof-of-fit test harness

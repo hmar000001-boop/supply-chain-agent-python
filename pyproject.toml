@@ -1,0 +1,57 @@
+[project]
+name = "supply-chain-agent-python"
+version = "0.1.0"
+description = "Python reference implementation of a CoALA- and Fan & Lan-informed supply-chain agentic application."
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+authors = [{ name = "Supply Chain Agent Project" }]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+  "langchain==1.5.2",
+  "langchain-openai==1.8.5",
+  "langgraph==1.2.24",
+  "langgraph-checkpoint-postgres==3.2.1",
+  "pydantic==2.13.5",
+  "psycopg[binary,pool]>=3.2,<4",
+]
+
+[dependency-groups]
+dev = [
+  "httpx>=0.28,<1",
+  "pytest>=9,<10",
+  "ruff>=0.14,<0.15",
+]
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/supply_chain_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+  "integration: requires a PostgreSQL database",
+]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.coverage.run]
+branch = true
+source = ["supply_chain_agent"]
