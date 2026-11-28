@@ -48,11 +48,26 @@ checkpoints remain M5; LangGraph graph composition remains M4.
 
 ## M3 — Fan & Lan mechanisms
 
-Implement B1, B2, B3, B4 and B6 as independent typed services with the seven-field S/C/T/P/F/L/R
-traceability. Preserve current Java correction and explicit evidence/activation boundaries.
+**Status:** IMPLEMENTED LOCALLY; awaiting complete GitHub Actions validation.
 
-**Acceptance:** mechanism invariants, version/fencing rules, failure cases and cross-mechanism tests
-pass.
+Implemented B1 activation-aware retrieval, M2 candidate adaptation, bounded feature learning and
+maintenance; B2 typed impasses, parent-protected child findings and governed recovery-procedure
+draft/approval/promotion; B3 mandatory-content workspace admission, bounded coalition proposals,
+broadcast receipts and independently verified outcome evidence; B4 persistent intention, immutable
+objective fingerprint, reconsideration, delegation, completion and termination governance; and B6
+uncertainty/meta-control, compute budgets, in-memory reservation leases/fencing, conservative expiry
+recovery and independent calibration lifecycle.
+
+All five mechanisms expose the seven-field S/C/T/P/F/L/R traceability representation. The Java B3
+coalition-feedback training service is used by evaluation tooling rather than the operational runtime;
+its training/holdout/activation experiment is deferred to M6. PostgreSQL adapters and durable mechanism
+state are M5. B5/GraSP remains outside implementation scope.
+
+**Local result:** 145 combined M1+M2+M3 tests pass (35 M1 + 38 M2 + 72 M3); Python compilation and AST
+parsing pass. Ruff and full repository CI remain to be confirmed by GitHub Actions.
+
+**Acceptance:** complete GitHub Actions workflow green on the combined repository, including existing
+M0 framework/PostgreSQL proofs, M1/M2 regressions, M3 mechanism tests and Ruff lint/format.
 
 ## M4 — LangGraph runtime and LangChain integration
 

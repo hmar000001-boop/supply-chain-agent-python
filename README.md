@@ -5,11 +5,11 @@ CoALA and Fan & Lan. It is the Python counterpart to the existing Java 21 applic
 LangGraph and LangChain Python while preserving the application's important behavioral and
 architectural boundaries.
 
-**Status:** M0 (framework foundation) accepted after the user confirmed that GitHub Actions CI is
-green on 2026-11-27. M1 (domain foundation and deterministic simulator) and M2 (CoALA memory,
-actions and planning) are implemented locally. The combined focused M1+M2 suite has 73 passing
-tests. The M2 change-set is awaiting the repository's complete GitHub Actions validation. The full
-application is not yet implemented.
+**Status:** M0 (framework foundation) was accepted after the user confirmed green GitHub Actions CI
+on 2026-11-27. M1 (domain and simulator), M2 (CoALA memory, actions and planning), and M3 (B1/B2/B3/B4/B6)
+are implemented locally. The combined focused M1+M2+M3 regression suite has 145 passing tests. M3 is
+awaiting complete GitHub Actions validation; this local result is not a full CI result. The integrated
+LangGraph runtime, PostgreSQL persistence and evaluation application are still future milestones.
 
 ## Scope and non-goals
 
@@ -124,15 +124,33 @@ See [`docs/M2_MEMORY_ACTIONS_PLANNING.md`](docs/M2_MEMORY_ACTIONS_PLANNING.md),
 [`docs/M2_JAVA_TO_PYTHON_MAPPING.md`](docs/M2_JAVA_TO_PYTHON_MAPPING.md), and
 [`docs/M2_VALIDATION_REPORT.md`](docs/M2_VALIDATION_REPORT.md).
 
+## M3 — Fan & Lan mechanisms
+
+M3 implements the operational B1, B2, B3, B4 and B6 services with the seven-field S/C/T/P/F/L/R
+traceability contract. B1 adapts the exact M2 retrieval result and preserves task-scale expected utility;
+B2 governs impasse recovery and separately approved/validated/activated reusable runbooks; B3 handles
+bounded workspace admission, coalition proposals, broadcast and verified outcomes; B4 protects the
+persistent objective across method changes; and B6 governs uncertainty and compute budgets using
+reservation leases and fencing tokens. The B6 leases are currently in-memory; PostgreSQL durability is
+M5. The B3 feedback-policy training pipeline used by Java evaluation tooling is deferred to M6.
+
+B5/GraSP is not claimed as implemented. The mechanism equations and algorithms are engineering
+approximations where the documentation explicitly says so; tests do not establish paper-exact
+reproduction or measured adaptive improvement.
+
+See [`docs/M3_FAN_LAN_MECHANISMS.md`](docs/M3_FAN_LAN_MECHANISMS.md),
+[`docs/M3_JAVA_TO_PYTHON_MAPPING.md`](docs/M3_JAVA_TO_PYTHON_MAPPING.md), and
+[`docs/M3_VALIDATION_REPORT.md`](docs/M3_VALIDATION_REPORT.md).
+
 ## Remaining implementation boundary
 
-M2 does not yet implement Fan & Lan mechanism services (M3), the LangGraph cognitive-cycle runtime
-and LangChain production adapters (M4), PostgreSQL memory/action repositories or durable planner
-sessions (M5), or the integrated application and evaluation runners (M6). A
-`SupplyChainSnapshot` is an immutable simulation view, not a transactional database or authorization
-boundary. A `SimulationEffect` describes a modeled transition; it is not evidence that an external
-operation occurred. In-memory M2 repositories do not provide restart durability or distributed
-fencing.
+The LangGraph cognitive-cycle runtime and LangChain application adapters are M4. PostgreSQL memory,
+action, mechanism and budget repositories, transactional persistence and restart/recovery are M5.
+The integrated runnable application and evaluation runners—including the evaluation-only B3
+feedback-policy training/holdout extension—are M6. A `SupplyChainSnapshot` is an immutable simulation
+view, not a transactional database or authorization boundary. A `SimulationEffect` describes a modeled
+transition; it is not evidence that an external operation occurred. M1–M3 in-memory repositories do not
+provide process-restart durability or distributed persistence.
 
 ## Source baseline
 
