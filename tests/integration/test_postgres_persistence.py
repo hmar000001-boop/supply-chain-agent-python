@@ -167,6 +167,21 @@ def test_all_four_coala_memory_repositories_survive_adapter_reconstruction(postg
         "m5-episode-idempotency",
     )
     verified = episodes.verify(episode.id, episode.version, "independent-reviewer", EvidenceReference("review", "REVIEW-1"), provenance_time + timedelta(minutes=1))
+    duplicate_after_review = episodes.record(
+        scope,
+        "Supplier capacity confirmation",
+        "The authoritative supplier record confirmed the revised capacity window.",
+        EpisodeOutcome.SUCCESS,
+        NOW,
+        NOW + timedelta(minutes=1),
+        provenance_time,
+        (entity,),
+        (EpisodeEvent("CAPACITY_CONFIRMED", "Capacity confirmation received.", NOW + timedelta(seconds=30), (evidence,)),),
+        (evidence,),
+        _provenance(provenance_time),
+        "m5-episode-idempotency",
+    )
+    assert duplicate_after_review == verified
 
     facts = SemanticMemoryService(postgres_store.semantic_facts)
     fact = facts.propose(SemanticFact.proposed(

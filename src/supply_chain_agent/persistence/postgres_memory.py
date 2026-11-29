@@ -148,15 +148,14 @@ class PostgresEpisodeRepository:
         _ensure_scope(self._scope, episode.scope_id)
         if episode.version != expected_version + 1:
             raise ValueError("episode lifecycle update must advance exactly one version")
-        fingerprint = _episode_fingerprint(episode)
         entity_keys = [f"{item.entity_type}:{item.entity_id}" for item in episode.entities]
         with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
             cursor.execute(
                 """UPDATE coala_episode SET version=%s,status=%s,verified_at=%s,superseded_at=%s,
-                   retention_until=%s,payload_fingerprint=%s,entity_keys=%s,payload=%s::jsonb
+                   retention_until=%s,entity_keys=%s,payload=%s::jsonb
                    WHERE scope_id=%s AND episode_id=%s AND version=%s RETURNING payload""",
                 (episode.version, episode.status.value, episode.verified_at, episode.superseded_at,
-                 episode.retention_until, fingerprint, entity_keys, dumps(episode), self._scope,
+                 episode.retention_until, entity_keys, dumps(episode), self._scope,
                  episode.id, expected_version),
             )
             row = cursor.fetchone()

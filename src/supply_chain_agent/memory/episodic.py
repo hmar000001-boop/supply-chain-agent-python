@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -346,6 +348,51 @@ class EpisodicMemoryService:
 
 
 def _episode_fingerprint(episode: Episode) -> str:
-    return repr((episode.scope_id, episode.title, episode.summary, episode.outcome,
-                 episode.started_at, episode.completed_at, episode.entities, episode.events,
-                 episode.evidence, episode.provenance))
+    """Return a canonical SHA-256 digest for the episode content at record time.
+
+    PostgreSQL stores this digest on initial insertion as the idempotency identity.
+    Repository lifecycle updates preserve that stored digest rather than recomputing
+    it from the later review-enriched episode payload.
+    """
+    canonical_content = {
+        "scopeId": episode.scope_id.value,
+        "title": episode.title,
+        "summary": episode.summary,
+        "outcome": episode.outcome.value,
+        "startedAt": episode.started_at.isoformat(),
+        "completedAt": episode.completed_at.isoformat(),
+        "entities": [
+            [item.entity_type, item.entity_id]
+            for item in episode.entities
+        ],
+        "events": [
+            {
+                "eventType": event.event_type,
+                "description": event.description,
+                "occurredAt": event.occurred_at.isoformat(),
+                "evidence": [
+                    [item.evidence_type, item.evidence_id]
+                    for item in event.evidence
+                ],
+            }
+            for event in episode.events
+        ],
+        "evidence": [
+            [item.evidence_type, item.evidence_id]
+            for item in episode.evidence
+        ],
+        "provenance": {
+            "source": episode.provenance.source.value,
+            "sourceId": episode.provenance.source_id,
+            "observedAt": episode.provenance.observed_at.isoformat(),
+            "recordedAt": episode.provenance.recorded_at.isoformat(),
+            "sourceVersion": episode.provenance.source_version,
+        },
+    }
+    canonical_json = json.dumps(
+        canonical_content,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()

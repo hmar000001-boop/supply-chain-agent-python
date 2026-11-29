@@ -1,0 +1,7 @@
+path,status,reason
+src/supply_chain_agent/memory/episodic.py,modified,Generate deterministic SHA-256 episode fingerprints for CHAR(64) persistence
+src/supply_chain_agent/persistence/postgres_memory.py,modified,Preserve insert-time idempotency fingerprint across lifecycle CAS updates
+src/supply_chain_agent/persistence/postgres_mechanisms.py,modified,Decode B2 artifact evidence using canonical two-element arrays
+tests/unit/memory/test_memory_lifecycles.py,modified,Assert 64-character SHA-256 content fingerprint
+tests/unit/persistence/test_postgres_artifact_codec.py,added,Test canonical B2 artifact evidence decoding and malformed input rejection
+tests/integration/test_postgres_persistence.py,modified,Verify duplicate episode retry after verification returns the reviewed record

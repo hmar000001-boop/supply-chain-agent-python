@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import replace
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlparse
 
@@ -170,30 +171,51 @@ class PostgresRecoveryProcedureArtifactStore:
         payload=bytes(row[1])
         if hashlib.sha256(payload).hexdigest() != reference.sha256:
             raise RuntimeError("recovery artifact content hash mismatch")
-        # Canonical artifact documents have a stable, explicit wire shape.
-        raw=json.loads(payload)
-        from ..mechanisms.b2.procedures import RegisteredRecoveryActionReference
-        from ..actions.contracts import ActionEffect, Capability
-        from ..memory.common import EvidenceReference
-        artifact=RecoveryProcedureArtifact(
-            format_version=raw["formatVersion"],
-            source_draft_id=raw["sourceDraftId"],
-            scope_id=MemoryScopeId(raw["scopeId"]),
-            condition_key=raw["conditionKey"],
-            objective_fingerprint=raw["objectiveFingerprint"],
-            actions=tuple(RegisteredRecoveryActionReference(
-                item["actionId"],Capability(item["requiredCapability"]),ActionEffect(item["effect"]),
-                item["descriptorFingerprint"]) for item in raw["actions"]),
-            precondition_keys=tuple(raw["preconditionKeys"]),
-            expected_postcondition_keys=tuple(raw["expectedPostconditionKeys"]),
-            failure_condition_keys=tuple(raw["failureConditionKeys"]),
-            evidence=tuple(EvidenceReference(item["evidenceType"],item["evidenceId"]) for item in raw["evidence"]),
-            source_fingerprint=raw["sourceFingerprint"],approved_by=raw["approvedBy"],
-            approval_reference=raw["approvalReference"],approved_at=__import__("datetime").datetime.fromisoformat(raw["approvedAt"]),
-        )
+        artifact = _decode_recovery_procedure_artifact(payload)
         if artifact.canonical_bytes() != payload:
             raise RuntimeError("B2 artifact canonical representation changed during decode")
         return artifact
+
+
+def _decode_recovery_procedure_artifact(payload: bytes) -> RecoveryProcedureArtifact:
+    """Decode the exact canonical wire shape emitted by RecoveryProcedureArtifact."""
+    raw = json.loads(payload)
+    from ..actions.contracts import ActionEffect, Capability
+    from ..mechanisms.b2.procedures import RegisteredRecoveryActionReference
+    from ..memory.common import EvidenceReference
+
+    evidence_values = raw["evidence"]
+    if not isinstance(evidence_values, list) or any(
+        not isinstance(item, list) or len(item) != 2
+        or not all(isinstance(part, str) and part.strip() for part in item)
+        for item in evidence_values
+    ):
+        raise ValueError("B2 artifact evidence must be canonical [evidence_type, evidence_id] pairs")
+
+    return RecoveryProcedureArtifact(
+        format_version=raw["formatVersion"],
+        source_draft_id=raw["sourceDraftId"],
+        scope_id=MemoryScopeId(raw["scopeId"]),
+        condition_key=raw["conditionKey"],
+        objective_fingerprint=raw["objectiveFingerprint"],
+        actions=tuple(
+            RegisteredRecoveryActionReference(
+                item["actionId"],
+                Capability(item["requiredCapability"]),
+                ActionEffect(item["effect"]),
+                item["descriptorFingerprint"],
+            )
+            for item in raw["actions"]
+        ),
+        precondition_keys=tuple(raw["preconditionKeys"]),
+        expected_postcondition_keys=tuple(raw["expectedPostconditionKeys"]),
+        failure_condition_keys=tuple(raw["failureConditionKeys"]),
+        evidence=tuple(EvidenceReference(item[0], item[1]) for item in evidence_values),
+        source_fingerprint=raw["sourceFingerprint"],
+        approved_by=raw["approvedBy"],
+        approval_reference=raw["approvalReference"],
+        approved_at=datetime.fromisoformat(raw["approvedAt"]),
+    )
 
 
 class PostgresB3OutcomeEvidenceRepository:

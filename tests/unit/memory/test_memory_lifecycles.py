@@ -19,6 +19,7 @@ from supply_chain_agent.memory.episodic import (
     EpisodeStatus,
     EpisodicMemoryService,
     InMemoryEpisodeRepository,
+    _episode_fingerprint,
 )
 from supply_chain_agent.memory.procedural import (
     InMemoryProceduralMemoryRepository,
@@ -152,6 +153,14 @@ class EpisodicMemoryTests(unittest.TestCase):
         query_after_review = EpisodeQuery(SCOPE, ENTITY, verified_at + timedelta(seconds=1))
         self.assertEqual((verified,), self.service.retrieve_verified(query_after_review))
         self.assertIn(REVIEW_EVIDENCE, verified.evidence)
+
+    def test_episode_fingerprint_is_a_deterministic_sha256_digest(self) -> None:
+        episode = make_episode(self.service, key="fingerprint-stability")
+        fingerprint = _episode_fingerprint(episode)
+
+        self.assertRegex(fingerprint, r"^[0-9a-f]{64}$")
+        self.assertEqual(fingerprint, _episode_fingerprint(episode))
+        self.assertNotEqual(fingerprint, _episode_fingerprint(replace(episode, summary="Different outcome.")))
 
     def test_scope_isolation_model_derived_evidence_and_idempotent_recording(self) -> None:
         first = make_episode(self.service, key="same-record")
