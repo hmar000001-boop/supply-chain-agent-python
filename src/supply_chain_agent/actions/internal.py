@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Protocol
 
 from ..memory.common import (
@@ -17,7 +18,7 @@ from ..memory.common import (
 )
 from ..memory.episodic import Episode, EpisodeEvent, EpisodeOutcome, EpisodicMemoryService
 from ..memory.procedural import ProcedureStatus, ProcedureVersion, ProceduralMemoryService
-from ..memory.retrieval import MemoryRetrievalQuery, MemoryRetrievalService, MemoryRetrievalResult
+from ..memory.retrieval import MemoryRetrievalQuery, MemoryRetrievalResult, MemoryRetrievalService
 from ..memory.semantic import FactStatus, SemanticFact, SemanticMemoryService
 from ..memory.working import MemoryValue, WorkingMemoryService, WorkingMemorySnapshot
 from .contracts import (
@@ -118,20 +119,34 @@ class RetrieveMemoryHandler:
         return f"memory-retrieval:episodes={counts[0]}:facts={counts[1]}:procedures={counts[2]}"
 
 
+class ReasoningConfidence(StrEnum):
+    """Categorical confidence contract preserved from the Java implementation."""
+
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+    UNASSESSED = "UNASSESSED"
+
+
 @dataclass(frozen=True, slots=True)
 class ReasoningRequest:
     prompt: str
     evidence: tuple[EvidenceReference, ...]
     max_summary_characters: int = 2_000
     max_findings: int = 12
+    context: str = ""
 
     def __post_init__(self) -> None:
-        if not self.prompt.strip():
-            raise ValueError("reasoning prompt cannot be blank")
+        object.__setattr__(self, "prompt", require_text(self.prompt, "reasoning prompt"))
+        if not isinstance(self.context, str) or len(self.context) > 48_000:
+            raise ValueError("reasoning context must be text no longer than 48000 characters")
+        object.__setattr__(self, "evidence", tuple(self.evidence))
         if not 1 <= self.max_summary_characters <= 10_000 or not 1 <= self.max_findings <= 50:
             raise ValueError("reasoning output bounds are invalid")
         if len(set(self.evidence)) != len(self.evidence):
             raise ValueError("reasoning evidence references must be unique")
+        if len(self.evidence) > 200:
+            raise ValueError("reasoning evidence exceeds 200 references")
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,17 +154,37 @@ class ReasoningAssessment:
     summary: str
     findings: tuple[str, ...]
     cited_evidence: tuple[EvidenceReference, ...]
-    confidence: float
+    confidence: float | ReasoningConfidence
+    hypotheses: tuple[str, ...] = ()
+    assumptions: tuple[str, ...] = ()
+    information_gaps: tuple[str, ...] = ()
+    concise_rationale: str = ""
 
     def __post_init__(self) -> None:
-        if not self.summary.strip() or len(self.summary) > 10_000:
-            raise ValueError("reasoning summary is blank or too long")
-        if not 0.0 <= self.confidence <= 1.0:
-            raise ValueError("reasoning confidence must be in [0,1]")
-        if any(not item.strip() or len(item) > 1_000 for item in self.findings):
-            raise ValueError("reasoning findings must be non-empty and at most 1000 characters")
-        if len(set(self.cited_evidence)) != len(self.cited_evidence):
-            raise ValueError("reasoning citations must be unique")
+        object.__setattr__(self, "summary", require_text(self.summary, "reasoning summary"))
+        if len(self.summary) > 4_000:
+            raise ValueError("reasoning summary exceeds 4000 characters")
+        for name in ("findings", "hypotheses", "assumptions", "information_gaps"):
+            values = tuple(dict.fromkeys(require_text(item, f"{name} item") for item in getattr(self, name)))
+            if len(values) > 50 or any(len(item) > 1_000 for item in values):
+                raise ValueError(f"{name} exceeds its item/length bound")
+            object.__setattr__(self, name, values)
+        object.__setattr__(self, "cited_evidence", tuple(self.cited_evidence))
+        if len(self.cited_evidence) > 200 or len(set(self.cited_evidence)) != len(self.cited_evidence):
+            raise ValueError("reasoning citations must be unique and contain at most 200 items")
+        if isinstance(self.confidence, ReasoningConfidence):
+            pass
+        elif isinstance(self.confidence, (int, float)) and not isinstance(self.confidence, bool):
+            if not 0.0 <= self.confidence <= 1.0:
+                raise ValueError("numeric reasoning confidence must be in [0,1]")
+        else:
+            raise TypeError("confidence must be a ReasoningConfidence or a legacy numeric score")
+        rationale = self.concise_rationale.strip() if isinstance(self.concise_rationale, str) else ""
+        object.__setattr__(self, "concise_rationale", rationale or self.summary)
+        if len(self.concise_rationale) > 2_000:
+            raise ValueError("concise rationale exceeds 2000 characters")
+        if self.findings and not self.cited_evidence:
+            raise ValueError("evidence-backed findings require supporting evidence")
 
 
 class ReasoningProvider(Protocol):

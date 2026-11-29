@@ -71,11 +71,25 @@ M0 framework/PostgreSQL proofs, M1/M2 regressions, M3 mechanism tests and Ruff l
 
 ## M4 — LangGraph runtime and LangChain integration
 
-Compose the cognitive-cycle graph, restricted B2 subgraph, conditional routes, model-facing adapters,
-approval interrupts and deterministic provider fakes. Keep service logic out of graph nodes.
+**Status:** IMPLEMENTED LOCALLY; awaiting GitHub Actions validation.
 
-**Acceptance:** graph composition, route, loop, interrupt/resume, stale state and fault-injection tests
-pass.
+Implemented the LangGraph cognitive-cycle controller, typed checkpoint state, restricted B2 child graph,
+bounded route/loop limits, uncertainty refresh gates, host-controlled clarification/evidence/human/approval
+interrupts, exact candidate/intention approval binding, pre-dispatch revalidation, observation reconciliation,
+and no-blind-retry handling. Added LangChain structured request classification and evidence-bounded structured
+reasoning adapters. The graph depends on the `CognitiveCycleOperations` port; concrete decision/lifecycle
+service composition is M6, following the Java architecture. The default InMemorySaver is for tests/examples;
+PostgreSQL checkpointing and durable memory/action/mechanism repositories remain M5.
+
+**Local result:** 145 M1+M2+M3 tests plus 5 M4 framework-neutral contract tests pass (150 total).
+Twelve LangChain adapter logic cases pass under minimal compatibility stubs; they do not replace testing
+against the real LangChain packages. Fourteen LangGraph integration cases are authored but were not
+runnable locally because LangGraph is unavailable. Python compilation and AST parsing pass for 91 files.
+A static graph declaration check found 28 nodes, 14 direct edges and 15 conditional routes with no missing
+targets. Ruff and the complete workflow must be confirmed by CI.
+
+**Acceptance:** complete GitHub Actions workflow green, including M0 framework/PostgreSQL proofs, M1–M3
+regressions, M4 graph/interrupt and LangChain structured-output adapter tests, Ruff lint and Ruff format.
 
 ## M5 — PostgreSQL persistence and recovery
 

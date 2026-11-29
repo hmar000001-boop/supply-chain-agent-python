@@ -1,0 +1,20 @@
+status,path,description
+A,src/supply_chain_agent/runtime/state.py,"Typed, checkpoint-friendly LangGraph state and initial state factory."
+A,src/supply_chain_agent/runtime/contracts.py,"Framework-neutral cycle context, typed operation protocol and lifecycle result contracts."
+A,src/supply_chain_agent/runtime/graph.py,"LangGraph cognitive-cycle controller, bounded routes, interrupts and reconciliation."
+A,src/supply_chain_agent/runtime/b2.py,Separate restricted B2 child state and resolution graph.
+A,src/supply_chain_agent/runtime/langchain_interpreter.py,LangChain structured request-classification adapter.
+A,src/supply_chain_agent/runtime/langchain_reasoning.py,LangChain evidence-bounded structured reasoning adapter.
+A,tests/unit/runtime/__init__.py,Runtime test package.
+A,tests/unit/runtime/test_cognitive_cycle_graph.py,"14 LangGraph route, interrupt, authority and recovery test cases."
+A,tests/unit/runtime/test_cycle_context_contracts.py,"Framework-neutral context, scope and typed request contract tests."
+A,tests/unit/runtime/test_langchain_interpreter.py,Structured request interpreter tests.
+A,tests/unit/runtime/test_langchain_reasoning_provider.py,Structured reasoning adapter and citation-validation tests.
+A,docs/M4_LANGGRAPH_RUNTIME_AND_LANGCHAIN.md,M4 architecture and behavior documentation.
+A,docs/M4_JAVA_TO_PYTHON_MAPPING.md,Java source-to-Python implementation mapping.
+A,docs/M4_VALIDATION_REPORT.md,Honest local validation and CI acceptance report.
+A,M4_APPLY_INSTRUCTIONS.md,GitHub-only patch application instructions.
+M,src/supply_chain_agent/runtime/__init__.py,Expose framework-neutral runtime contracts without eagerly importing frameworks.
+M,src/supply_chain_agent/actions/internal.py,Extend reasoning request/assessment contract for M4 structured LangChain outputs.
+M,README.md,Update project status and M4 runtime description.
+M,docs/MILESTONES.md,"Record M4 implementation, verification limits and acceptance gate."

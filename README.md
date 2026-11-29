@@ -6,10 +6,13 @@ LangGraph and LangChain Python while preserving the application's important beha
 architectural boundaries.
 
 **Status:** M0 (framework foundation) was accepted after the user confirmed green GitHub Actions CI
-on 2026-11-27. M1 (domain and simulator), M2 (CoALA memory, actions and planning), and M3 (B1/B2/B3/B4/B6)
-are implemented locally. The combined focused M1+M2+M3 regression suite has 145 passing tests. M3 is
-awaiting complete GitHub Actions validation; this local result is not a full CI result. The integrated
-LangGraph runtime, PostgreSQL persistence and evaluation application are still future milestones.
+on 2026-11-27. M1 (domain and simulator), M2 (CoALA memory, actions and planning), M3 (B1/B2/B3/B4/B6),
+and the M4 LangGraph/LangChain runtime are implemented locally. The M1+M2+M3 regression suite has 145
+passing tests; five M4 framework-neutral contracts bring the locally executable total to 150. Twelve
+LangChain adapter logic cases passed with compatibility stubs, while 14 LangGraph integration cases are
+authored but not executable locally because LangGraph is unavailable. Full GitHub Actions validation is
+pending. M1–M4 must still pass the complete CI acceptance gate. PostgreSQL durability
+and the final integrated application remain future milestones.
 
 ## Scope and non-goals
 
@@ -141,6 +144,21 @@ reproduction or measured adaptive improvement.
 See [`docs/M3_FAN_LAN_MECHANISMS.md`](docs/M3_FAN_LAN_MECHANISMS.md),
 [`docs/M3_JAVA_TO_PYTHON_MAPPING.md`](docs/M3_JAVA_TO_PYTHON_MAPPING.md), and
 [`docs/M3_VALIDATION_REPORT.md`](docs/M3_VALIDATION_REPORT.md).
+
+## M4 — LangGraph runtime and LangChain integration
+
+M4 adds the checkpoint-friendly cognitive-cycle state, LangGraph controller, bounded conditional routes,
+restricted B2 child graph, and host-controlled clarification/evidence/human/approval interruptions. It
+revalidates candidate authority immediately before execution, reconciles unknown outcomes through observation,
+and retries only persisted-observation projection after a working-memory conflict. LangChain adapters provide
+structured request classification and evidence-bounded reasoning; unknown classifications fail closed, and
+model-generated evidence citations must match caller-supplied references. The graph uses an in-memory saver
+for tests/examples unless a checkpointer is injected. The concrete `CognitiveCycleOperations` service
+composition is M6; durable PostgreSQL checkpoint/memory/action/mechanism persistence is M5.
+
+See [`docs/M4_LANGGRAPH_RUNTIME_AND_LANGCHAIN.md`](docs/M4_LANGGRAPH_RUNTIME_AND_LANGCHAIN.md),
+[`docs/M4_JAVA_TO_PYTHON_MAPPING.md`](docs/M4_JAVA_TO_PYTHON_MAPPING.md), and
+[`docs/M4_VALIDATION_REPORT.md`](docs/M4_VALIDATION_REPORT.md).
 
 ## Remaining implementation boundary
 
