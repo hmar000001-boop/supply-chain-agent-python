@@ -1,0 +1,128 @@
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -66,8 +66,110 @@
+       - name: Compile Python sources
+         run: uv run python -m compileall -q src tests
+ 
+-      # Ruff lint and formatting are intentionally deferred during implementation.
+-      # They will be re-enabled as one repository-wide cleanup pass after M6.
++      # Temporary, non-gating inventory. This captures structured findings without
++      # flooding the Actions log; strict Ruff checks are restored after cleanup.
++      - name: Collect Ruff diagnostics (non-gating)
++        shell: bash
++        run: |
++          mkdir -p build/ruff
++          export NO_COLOR=1
++          set +e
++
++          uv run ruff --version \
++            > build/ruff/ruff-version.txt 2>&1
++          echo "$?" > build/ruff/ruff-version-exit-code.txt
++
++          uv run ruff check . --statistics \
++            > build/ruff/lint-statistics.txt 2>&1
++          echo "$?" > build/ruff/lint-statistics-exit-code.txt
++
++          uv run ruff check . --output-format=json \
++            > build/ruff/lint-findings.json \
++            2> build/ruff/lint-stderr.txt
++          echo "$?" > build/ruff/lint-json-exit-code.txt
++
++          uv run ruff format --check . \
++            > build/ruff/format-check.txt 2>&1
++          echo "$?" > build/ruff/format-check-exit-code.txt
++
++          uv run ruff format --diff . \
++            > build/ruff/format-diff.txt 2>&1
++          echo "$?" > build/ruff/format-diff-exit-code.txt
++
++          python - <<'PYTHON'
++          import collections
++          import json
++          from pathlib import Path
++
++          report_dir = Path("build/ruff")
++          findings_path = report_dir / "lint-findings.json"
++          summary_path = report_dir / "summary.md"
++
++          try:
++              findings = json.loads(findings_path.read_text(encoding="utf-8"))
++              if not isinstance(findings, list):
++                  raise ValueError("Ruff JSON output is not a findings list")
++          except (OSError, json.JSONDecodeError, ValueError) as exc:
++              findings = None
++              parse_error = str(exc)
++          else:
++              parse_error = None
++
++          lines = ["# Ruff diagnostic summary", ""]
++          if findings is None:
++              lines.extend([
++                  "The structured findings file could not be parsed.",
++                  "",
++                  f"Reason: `{parse_error}`",
++                  "See `lint-stderr.txt` and the recorded exit codes.",
++              ])
++          else:
++              rule_counts = collections.Counter(
++                  item.get("code", "UNKNOWN") for item in findings
++              )
++              file_counts = collections.Counter(
++                  item.get("filename", "<unknown>") for item in findings
++              )
++              lines.extend([
++                  f"- Total lint findings: **{len(findings)}**",
++                  f"- Files affected: **{len(file_counts)}**",
++                  "",
++                  "## Findings by rule",
++                  "",
++                  "| Rule | Count |",
++                  "|---|---:|",
++              ])
++              if rule_counts:
++                  lines.extend(
++                      f"| `{code}` | {count} |"
++                      for code, count in sorted(
++                          rule_counts.items(), key=lambda item: (-item[1], item[0])
++                      )
++                  )
++              else:
++                  lines.append("| None | 0 |")
++              lines.extend(["", "## Most affected files", "", "| File | Findings |", "|---|---:|"])
++              if file_counts:
++                  lines.extend(
++                      f"| `{filename}` | {count} |"
++                      for filename, count in file_counts.most_common(25)
++                  )
++              else:
++                  lines.append("| None | 0 |")
++
++          lines.extend([
++              "",
++              "## Detailed artifacts",
++              "",
++              "- `lint-statistics.txt`: Ruff's native rule-grouped summary.",
++              "- `lint-findings.json`: complete machine-readable finding list.",
++              "- `format-check.txt`: formatter check output and affected files.",
++              "- `format-diff.txt`: proposed formatting changes; source was not modified.",
++              "- `*-exit-code.txt`: exit status for each diagnostic command.",
++          ])
++          summary_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
++          PYTHON
++
+       - name: Run non-PostgreSQL unit and framework tests
+         run: uv run pytest -m "not integration"
+ 
+@@ -105,3 +207,12 @@
+           path: uv.lock
+           if-no-files-found: error
+           retention-days: 14
++
++      - name: Upload Ruff diagnostic report
++        if: always()
++        uses: actions/upload-artifact@v4
++        with:
++          name: ruff-diagnostics-${{ github.run_number }}
++          path: build/ruff/
++          if-no-files-found: warn
++          retention-days: 7
