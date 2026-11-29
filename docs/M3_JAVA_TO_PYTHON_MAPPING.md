@@ -11,7 +11,7 @@ uploaded Java application archive remains the reference; M3 does not modify it.
 | B2 `RecoveryProcedureDraftService` | `mechanisms/b2/procedures.py` | Added because the Java runtime host/lifecycle directly uses it. Drafts require resolved evidence, current parent version and registered actions; model-authored instructions/arguments are not stored. |
 | B2 `RecoveryProcedurePromotionService` and recovery artifact | `mechanisms/b2/procedures.py` plus M2 `memory/procedural.py` | Adds immutable content-addressed artifact, separate approval, procedural validation and third-party activation. In-memory draft/artifact stores only; durable adapters M5. Python canonical artifact SHA is stable for this format but is not claimed bit-identical to Java canonical serialization. |
 | B3 workspace admission, coalition competition and broadcast | `mechanisms/b3/__init__.py` | Mandatory-content protection, bounded coalition enumeration, admission snapshots, consumer receipts and independently verified downstream outcome evidence. |
-| B3 coalition feedback-policy training and activation | Deferred to M6 evaluation | Java source usage places this service in the evaluation/experiment path rather than the operational runtime. M3 does not claim a learned admission policy. |
+| B3 coalition feedback-policy training and activation | `evaluation/feedback_gate.py` (M6) | Java source usage places this service in the evaluation/experiment path rather than the operational runtime. The M6 gate requires independent training/holdout verifiers, yields shadow candidates only, and cannot activate a policy. |
 | B4 intention, objective fingerprint, authority and transitions | `mechanisms/b4/__init__.py` | Objective fingerprint preserves Java-compatible length-prefixed UTF-8 and sorted-set encoding. Host authentication remains external to the intention policy. |
 | B6 uncertainty/meta-control and calibration | `mechanisms/b6/__init__.py` | Typed uncertainty dimensions, resource-aware decisions, independent train/holdout/activation lifecycle. Synthetic tests do not establish real-world calibration. |
 | B6 in-memory lease and fencing ledger | `mechanisms/b6/__init__.py`: `LeasedResourceBudgetLedger`, `InMemoryResourceBudgetLedger`, `BudgetReservationLease` | Ported the lease/fencing semantics in M3. Expired-before-start work is releasable; expired-after-start work is conservatively charged and not replayed. |
@@ -36,3 +36,10 @@ remain independently testable. The runtime and persistence adapter are deliberat
 
 The focused M1+M2+M3 suite is 145 passing tests locally. GitHub Actions must verify the repository-wide
 Ruff, LangGraph, LangChain and PostgreSQL stages after this change-set is applied.
+
+
+## M6 follow-up
+
+M6 adds the evaluation-only B3 feedback gate described above. It does not convert the planner-only
+scenario corpus into verified downstream outcome evidence and it does not activate an adaptive B3 policy.
+See `M6_EVALUATION_PROTOCOL_AND_RESULTS.md`.

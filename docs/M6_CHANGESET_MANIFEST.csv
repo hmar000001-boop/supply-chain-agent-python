@@ -1,0 +1,31 @@
+path,change,purpose
+.github/workflows/ci.yml,MODIFIED,"M6 REQ-09 run, M8 evaluation, PostgreSQL validation and evidence artifact upload; Ruff remains deferred"
+M6_APPLY_INSTRUCTIONS.md,ADDED,GitHub-only application and validation instructions for M6
+README.md,MODIFIED,"Update repository overview, M6 scope, validation state and post-M6 Ruff plan"
+docs/M3_JAVA_TO_PYTHON_MAPPING.md,MODIFIED,Record M6 evaluation-only B3 feedback gate and its evidence limits
+docs/M4_JAVA_TO_PYTHON_MAPPING.md,MODIFIED,Record M6 typed composition and PostgreSQL application context
+docs/M6_APPLICATION_COMPOSITION_AND_REQ09.md,ADDED,"M6 architecture, source mapping, evaluation or validation documentation"
+docs/M6_EVALUATION_PROTOCOL_AND_RESULTS.md,ADDED,"M6 architecture, source mapping, evaluation or validation documentation"
+docs/M6_JAVA_TO_PYTHON_MAPPING.md,ADDED,"M6 architecture, source mapping, evaluation or validation documentation"
+docs/M6_VALIDATION_REPORT.md,ADDED,"M6 architecture, source mapping, evaluation or validation documentation"
+docs/MILESTONES.md,MODIFIED,"Record M6 implementation, acceptance gates and remaining evaluation boundaries"
+src/supply_chain_agent/application/__init__.py,MODIFIED,Export M6 application composition API
+src/supply_chain_agent/application/composition.py,ADDED,Typed decision/lifecycle service composition and scoped PostgreSQL application context
+src/supply_chain_agent/application/req09_demo.py,ADDED,Deterministic full-graph REQ-09 walkthrough and machine-readable safety evidence
+src/supply_chain_agent/evaluation/__init__.py,MODIFIED,Export M6 evaluation catalog and comparison API
+src/supply_chain_agent/evaluation/catalog.py,ADDED,"M8 scenario catalog, deterministic fixtures, planner comparators, evidence writer or B3 feedback gate"
+src/supply_chain_agent/evaluation/cli.py,ADDED,"M8 scenario catalog, deterministic fixtures, planner comparators, evidence writer or B3 feedback gate"
+src/supply_chain_agent/evaluation/data/m8-scenario-register.csv,ADDED,Source-derived 25-scenario M8 register
+src/supply_chain_agent/evaluation/feedback_gate.py,ADDED,"M8 scenario catalog, deterministic fixtures, planner comparators, evidence writer or B3 feedback gate"
+src/supply_chain_agent/evaluation/fixtures.py,ADDED,"M8 scenario catalog, deterministic fixtures, planner comparators, evidence writer or B3 feedback gate"
+src/supply_chain_agent/evaluation/planner_comparison.py,ADDED,"M8 scenario catalog, deterministic fixtures, planner comparators, evidence writer or B3 feedback gate"
+src/supply_chain_agent/evaluation/scenario_factory.py,ADDED,"M8 scenario catalog, deterministic fixtures, planner comparators, evidence writer or B3 feedback gate"
+tests/integration/application/test_postgres_full_application_composition.py,ADDED,Typed decision/lifecycle service composition and scoped PostgreSQL application context
+tests/integration/application/test_req09_full_graph.py,ADDED,
+tests/integration/application/test_req09_postgres_full_graph.py,ADDED,
+tests/unit/application/test_full_composition.py,ADDED,Typed decision/lifecycle service composition and scoped PostgreSQL application context
+tests/unit/application/test_req09_action_boundary.py,ADDED,
+tests/unit/application/test_req09_evidence_artifact.py,ADDED,
+tests/unit/evaluation/test_b3_feedback_gate.py,ADDED,"M8 scenario catalog, deterministic fixtures, planner comparators, evidence writer or B3 feedback gate"
+tests/unit/evaluation/test_planner_comparison.py,ADDED,"M8 scenario catalog, deterministic fixtures, planner comparators, evidence writer or B3 feedback gate"
+tests/unit/evaluation/test_scenario_catalog_and_fixtures.py,ADDED,"M8 scenario catalog, deterministic fixtures, planner comparators, evidence writer or B3 feedback gate"

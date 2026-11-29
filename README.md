@@ -6,13 +6,14 @@ LangGraph and LangChain Python while preserving the application's important beha
 architectural boundaries.
 
 **Status:** M0 (framework foundation) was accepted after the user confirmed green GitHub Actions CI
-on 2026-11-27. M1 (domain and simulator), M2 (CoALA memory, actions and planning), M3 (B1/B2/B3/B4/B6),
-and the M4 LangGraph/LangChain runtime are implemented locally. The M1+M2+M3 regression suite has 145
-passing tests; five M4 framework-neutral contracts bring the locally executable total to 150. Twelve
-LangChain adapter logic cases passed with compatibility stubs, while 14 LangGraph integration cases are
-authored but not executable locally because LangGraph is unavailable. Full GitHub Actions validation is
-pending. M1–M4 must still pass the complete CI acceptance gate. PostgreSQL durability
-and the final integrated application remain future milestones.
+on 2026-11-27. M1 (domain/simulator), M2 (CoALA memory/actions/planning), M3 (B1/B2/B3/B4/B6), M4
+(LangGraph/LangChain runtime), M5 (PostgreSQL persistence/recovery) and M6 (application composition,
+REQ-09 walkthrough and M8 planner evaluation) are implemented locally. The M1–M6 framework-independent
+suite reports 181 local passes. Three graph integration tests are skipped locally because LangGraph is
+not installed, and PostgreSQL execution is unavailable locally; GitHub Actions is the authoritative gate
+for real framework and database integration. Ruff lint/format remains intentionally deferred by user
+instruction until one post-M6 cleanup pass. Compilation, functional tests, real framework tests and
+PostgreSQL integration remain active CI gates.
 
 ## Scope and non-goals
 
@@ -77,12 +78,19 @@ Run the complete suite with PostgreSQL available and `POSTGRES_DSN` set:
 uv run pytest
 ```
 
-Run static checks:
+Ruff lint and formatting are intentionally deferred during M0–M6 implementation, per the project
+workflow decision. They are not active CI stages because the current reported Ruff import findings are
+code-quality cleanup, not Python compilation or runtime failures. After M6, run one repository-wide pass:
 
 ```bash
+uv run ruff format .
+uv run ruff check . --fix
 uv run ruff check .
 uv run ruff format --check .
 ```
+
+Review the resulting diff, correct any unsafe or semantic changes manually, restore both Ruff stages in
+GitHub Actions, and require a complete green run before freezing the source for book conversion.
 
 ## M0 — Framework proof-of-fit
 
@@ -135,11 +143,13 @@ B2 governs impasse recovery and separately approved/validated/activated reusable
 bounded workspace admission, coalition proposals, broadcast and verified outcomes; B4 protects the
 persistent objective across method changes; and B6 governs uncertainty and compute budgets using
 reservation leases and fencing tokens. The B6 leases are currently in-memory; PostgreSQL durability is
-M5. The B3 feedback-policy training pipeline used by Java evaluation tooling is deferred to M6.
+M5. The Java evaluation-only B3 feedback-policy path is ported in M6 as a verified training/holdout gate; it does not activate policies.
 
-B5/GraSP is not claimed as implemented. The mechanism equations and algorithms are engineering
-approximations where the documentation explicitly says so; tests do not establish paper-exact
-reproduction or measured adaptive improvement.
+B5/GraSP is not claimed as implemented. M6 adds an evaluation-only B3 feedback training/holdout gate
+that requires independent evidence verifiers, disjoint experimental units and separate activation
+review; it does not train from planner-only fixtures or activate a policy. The mechanism equations and
+algorithms are engineering approximations where the documentation explicitly says so; tests do not
+establish paper-exact reproduction or measured adaptive improvement.
 
 See [`docs/M3_FAN_LAN_MECHANISMS.md`](docs/M3_FAN_LAN_MECHANISMS.md),
 [`docs/M3_JAVA_TO_PYTHON_MAPPING.md`](docs/M3_JAVA_TO_PYTHON_MAPPING.md), and
@@ -153,22 +163,71 @@ revalidates candidate authority immediately before execution, reconciles unknown
 and retries only persisted-observation projection after a working-memory conflict. LangChain adapters provide
 structured request classification and evidence-bounded reasoning; unknown classifications fail closed, and
 model-generated evidence citations must match caller-supplied references. The graph uses an in-memory saver
-for tests/examples unless a checkpointer is injected. The concrete `CognitiveCycleOperations` service
-composition is M6; durable PostgreSQL checkpoint/memory/action/mechanism persistence is M5.
+for tests/examples unless a checkpointer is injected. The typed decision/lifecycle composition contract and
+PostgreSQL application context are M6; a real host must supply concrete service bundles and trusted identity,
+domain and authority adapters. Durable PostgreSQL checkpoint/memory/action/mechanism persistence is M5.
 
 See [`docs/M4_LANGGRAPH_RUNTIME_AND_LANGCHAIN.md`](docs/M4_LANGGRAPH_RUNTIME_AND_LANGCHAIN.md),
 [`docs/M4_JAVA_TO_PYTHON_MAPPING.md`](docs/M4_JAVA_TO_PYTHON_MAPPING.md), and
 [`docs/M4_VALIDATION_REPORT.md`](docs/M4_VALIDATION_REPORT.md).
 
+## M5 — PostgreSQL persistence and recovery
+
+M5 adds a checksummed PostgreSQL migration runner and scope-bound repositories for all four CoALA memory
+stores, planner sessions, the action-operation ledger, B1/B2/B3/B4/B6 records, B6 compute budgets and
+fenced reservations, runtime approvals, external observations and execution artifacts. The action ledger
+preserves `IN_PROGRESS` and `UNKNOWN_OUTCOME` across restart and never automatically replays them. B6
+serializes reservations and uses owner/fencing tokens; work that may have started is conservatively charged
+when its lease expires. The official LangGraph PostgreSQL checkpointer is exposed separately from application
+repositories and simulated-world state.
+
+Five ordered migrations use advisory-lock serialization, per-migration transactions and SHA-256 history
+checksums. PostgreSQL integration tests cover repository reconstruction, CAS/scope/fingerprint rules,
+concurrent action claims, budget capacity and a separate Python process reading persisted action outcomes.
+
+**Local result:** 159 focused M1–M5 unit tests pass; Python compilation and AST parsing pass. Nine M5
+PostgreSQL integration tests are authored, collected and marked for the PostgreSQL CI stage, but skipped
+locally because no `POSTGRES_DSN` is available. The full framework-dependent test collection likewise
+requires the locked LangGraph/LangChain packages in GitHub CI. See
+[`docs/M5_POSTGRES_PERSISTENCE_AND_RECOVERY.md`](docs/M5_POSTGRES_PERSISTENCE_AND_RECOVERY.md),
+[`docs/M5_JAVA_TO_PYTHON_MAPPING.md`](docs/M5_JAVA_TO_PYTHON_MAPPING.md), and
+[`docs/M5_VALIDATION_REPORT.md`](docs/M5_VALIDATION_REPORT.md).
+
+M5 does not claim PostgreSQL RLS, durable B3 workspace snapshots, live ERP/WMS integration, scheduled
+backups or production disaster recovery. Standard PostgreSQL dump/restore is documented as an operator
+runbook; see [`docs/M5_BACKUP_RESTORE.md`](docs/M5_BACKUP_RESTORE.md).
+
+## M6 — Integrated application and evaluation
+
+M6 adds typed decision/lifecycle service composition, a PostgreSQL-backed application context manager,
+a full LangGraph REQ-09 simulated walkthrough, and the M8 25-scenario × 5-comparator planner-only
+harness. The REQ-09 decision-side and host-authority responses are deterministic demo adapters; the
+walkthrough does not claim live identity-provider authentication or live LLM policy decisions. It does
+exercise the real graph, M1 simulator, M2 action dispatcher and memory services, lost-ack handling and
+observation reconciliation. Its episode remains recorded/unverified. The M8 runner compares proposals
+only and does not execute the 25 lifecycle failure scenarios or measure downstream fulfillment.
+
+Local M1–M6 framework-independent validation: 181 passed. Three LangGraph integration tests are skipped
+in this local environment because LangGraph is unavailable; PostgreSQL tests require the GitHub database
+service. M6 is not accepted until the complete GitHub workflow is green and its artifact contains the
+source-pinned REQ-09 evidence plus all four planner-evaluation files. See
+[`docs/M6_APPLICATION_COMPOSITION_AND_REQ09.md`](docs/M6_APPLICATION_COMPOSITION_AND_REQ09.md),
+[`docs/M6_EVALUATION_PROTOCOL_AND_RESULTS.md`](docs/M6_EVALUATION_PROTOCOL_AND_RESULTS.md),
+[`docs/M6_JAVA_TO_PYTHON_MAPPING.md`](docs/M6_JAVA_TO_PYTHON_MAPPING.md), and
+[`docs/M6_VALIDATION_REPORT.md`](docs/M6_VALIDATION_REPORT.md).
+
 ## Remaining implementation boundary
 
-The LangGraph cognitive-cycle runtime and LangChain application adapters are M4. PostgreSQL memory,
-action, mechanism and budget repositories, transactional persistence and restart/recovery are M5.
-The integrated runnable application and evaluation runners—including the evaluation-only B3
-feedback-policy training/holdout extension—are M6. A `SupplyChainSnapshot` is an immutable simulation
-view, not a transactional database or authorization boundary. A `SimulationEffect` describes a modeled
-transition; it is not evidence that an external operation occurred. M1–M3 in-memory repositories do not
-provide process-restart durability or distributed persistence.
+The typed composition contract does not provide a default production service bundle: a host must supply
+concrete decision/lifecycle services and trusted identity/domain/authority adapters. The simulator remains
+the only business-world implementation in this repository. A `SupplyChainSnapshot` is an immutable
+simulation view, not a transactional database or authorization boundary. A `SimulationEffect` describes
+a modeled transition; it is not evidence that an external operation occurred. The B3 training/holdout gate
+is evaluation-only and cannot activate a policy itself. B5/GraSP remains outside implementation scope.
+
+After M6 GitHub acceptance, one repository-wide Ruff lint/format cleanup is required. Restore both Ruff
+CI stages and obtain a fresh green build before freezing the source revision and `uv.lock` for Python book
+conversion.
 
 ## Source baseline
 

@@ -7,8 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 jobs:
   verify:
@@ -39,8 +38,6 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-          # Dependencies are installed and cached by uv below.
-          # Do not enable setup-python's pip cache: this project does not use pip.
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
@@ -69,98 +66,36 @@ jobs:
       - name: Compile Python sources
         run: uv run python -m compileall -q src tests
 
-      - name: Ruff lint
-        run: uv run ruff check .
-
-      - name: Ruff format and prepare correction artifact
-        id: ruff_format
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "changed=false" >> "$GITHUB_OUTPUT"
-
-          if uv run ruff format --check .; then
-            echo "Ruff formatting is already clean."
-            exit 0
-          fi
-
-          echo "::warning::Ruff found formatting changes. Applying the pinned Ruff formatter in the CI workspace and packaging the exact corrected files."
-          uv run ruff format .
-          uv run ruff format --check .
-
-          changed_file_list="$RUNNER_TEMP/ruff-format-changed-files.txt"
-          git diff --name-only --diff-filter=ACMRT -- '*.py' | sort -u > "$changed_file_list"
-          if [[ ! -s "$changed_file_list" ]]; then
-            echo "::error::Ruff reported formatting differences but no changed Python files were found."
-            exit 1
-          fi
-
-          correction_root="$RUNNER_TEMP/ruff-format-correction"
-          mkdir -p "$correction_root"
-          while IFS= read -r source_file; do
-            mkdir -p "$correction_root/$(dirname "$source_file")"
-            cp "$source_file" "$correction_root/$source_file"
-          done < "$changed_file_list"
-          cp "$changed_file_list" "$correction_root/PATCH_FILES.txt"
-          tar -czf "$RUNNER_TEMP/ruff-format-correction.tar.gz" -C "$correction_root" .
-          echo "changed=true" >> "$GITHUB_OUTPUT"
-          echo "Formatter correction artifact prepared. If the test suites pass, CI will commit this exact formatted source."
-
-
+      # Ruff lint and formatting are intentionally deferred during implementation.
+      # They will be re-enabled as one repository-wide cleanup pass after M6.
       - name: Run non-PostgreSQL unit and framework tests
         run: uv run pytest -m "not integration"
 
-      - name: Run PostgreSQL checkpointer integration test
+      - name: Run full-graph REQ-09 deterministic walkthrough
+        run: >-
+          uv run python -m supply_chain_agent.application.req09_demo
+          --output build/req09-full-graph.json
+          --source-revision "${GITHUB_SHA}"
+
+      - name: Run M8 planner-only scenario evaluation
+        run: >-
+          uv run python -m supply_chain_agent.evaluation.cli
+          --output build/m8-evaluation
+          --source-revision "${GITHUB_SHA}"
+
+      - name: Run PostgreSQL checkpointer and persistence integration tests
         run: uv run pytest -m integration
 
-      - name: Upload Ruff formatting correction
-        if: always() && steps.ruff_format.outputs.changed == 'true'
+      - name: Upload M6 application and evaluation evidence
+        if: always() && (hashFiles('build/m8-evaluation/manifest.json') != '' || hashFiles('build/req09-full-graph.json') != '')
         uses: actions/upload-artifact@v4
         with:
-          name: ruff-format-correction-${{ github.run_number }}
-          path: ${{ runner.temp }}/ruff-format-correction.tar.gz
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Commit Ruff formatting and dispatch verification on the committed revision
-        if: success() && steps.ruff_format.outputs.changed == 'true'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-
-          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            echo "::error::Ruff formatting was applied in CI, but automatic commits are disabled for pull requests. The ruff-format-correction artifact contains the exact formatted file(s)."
-            exit 1
-          fi
-
-          mapfile -t formatted_files < <(
-            git diff --name-only --diff-filter=ACMRT -- '*.py' | sort -u
-          )
-          if [[ ${#formatted_files[@]} -eq 0 ]]; then
-            echo "::error::Ruff reported formatting changes, but no changed Python files remain to commit."
-            exit 1
-          fi
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- "${formatted_files[@]}"
-          git commit -m "style: apply Ruff formatting"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-
-          # A push made with GITHUB_TOKEN does not start another push-triggered
-          # workflow. Explicit workflow_dispatch queues validation of the new commit.
-          api_url="${GITHUB_API_URL:-https://api.github.com}"
-          curl --fail-with-body --silent --show-error \
-            --request POST \
-            --header "Accept: application/vnd.github+json" \
-            --header "Authorization: Bearer ${GH_TOKEN}" \
-            --header "X-GitHub-Api-Version: 2022-11-28" \
-            "${api_url}/repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/dispatches" \
-            --data "{\"ref\":\"${GITHUB_REF_NAME}\"}"
-
-          echo "Ruff's exact formatting changes were committed. A new workflow_dispatch run was queued to validate the committed revision."
+          name: m6-application-evaluation-${{ github.run_number }}
+          path: |
+            build/req09-full-graph.json
+            build/m8-evaluation/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Upload bootstrapped dependency lock
         if: always() && steps.dependency_lock.outputs.mode == 'bootstrap' && hashFiles('uv.lock') != ''

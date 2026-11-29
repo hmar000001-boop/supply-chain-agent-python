@@ -1,0 +1,113 @@
+# M6 — Evaluation protocol, artifacts, and local result
+
+## 1. Source protocol
+
+The scenario register is the 13-column `M8-SCENARIO-REGISTER.csv` copied from the Java reference
+project's M8 evaluation protocol. The Python loader rejects schema drift, missing values, invalid
+seeds, empty registers, and duplicate scenario identifiers.
+
+The current register contains 25 rows: 11 request-family scenarios and 14 failure/adversarial,
+concurrency, recovery, governance, delivery, resource, planning, and model-unavailability scenarios.
+The fixture factory creates a deterministic planning input for each registered row. A fixture label
+is not a passed lifecycle test: for example, stale approval, restart, duplicate delivery, and model
+unavailability rows remain planner fixture profiles in this M8-B1 run unless a separate lifecycle
+test explicitly executes that behavior.
+
+## 2. Comparators
+
+Each of the 25 fixtures is run through five proposal-only comparators (125 runs per batch):
+
+| Comparator | Role | Qualification |
+|---|---|---|
+| `COT_SEQUENTIAL` | Single-path sequential planning | Deterministic utility/risk provider; zero LLM calls |
+| `TOT_BOUNDED_SEARCH` | Bounded branching and beam search | Deterministic action ranker; zero LLM calls |
+| `RAP_INSPIRED_MCTS` | Seeded simulator-state MCTS | RAP-inspired, not an exact RAP reproduction |
+| `GREEDY_BASELINE` | One-step greedy comparator | Evaluation-only; not in the application planner router |
+| `HYBRID_ROUTER` | Complexity-aware planner policy | Routes to the existing sequential, ToT-inspired, or MCTS planner |
+
+All candidates are generated against the same fixture's deterministic simulator model. No comparator
+dispatches an action or changes the authoritative application world. These runs do not compare LLM
+prompt quality or provider-generated chain-of-thought; model calls are zero by design.
+
+## 3. Comparison and metrics
+
+For every run the JSONL record preserves scenario, fixture profile, comparator, selected and candidate
+IDs, selected action/descriptor references, estimated score/progress/risk, candidate-action count,
+hard-rejection count and denominator, planner expansions/evaluations/rollouts/model calls, seed,
+budget profile, fixture/world/world-model/evaluator/comparator fingerprints, effect boundary, and
+observational elapsed nanoseconds.
+
+The runner calculates matched estimated-score differences against the greedy baseline. It reports
+paired sample count, mean difference, sample standard deviation, standard error, wins/ties/losses and a
+normal-approximation 95% interval. Because this is a fixed, deterministic 25-scenario corpus and the
+score is an engineering estimate, the interval is descriptive variation over the registered cases;
+it is not an inferential confidence claim about a broader population. No multiplicity correction is
+applied. Runtime nanoseconds are observational and excluded from reproducibility fingerprints.
+
+The scenario summary is stratified by register `kind` and derived planner complexity. The source
+register does not provide a consequence-severity field; the Python report does not invent one. Summary
+rows preserve counts and explicit denominators for candidate selection and hard action rejections,
+plus estimated score/progress/risk means and planner resource counts.
+
+## 4. Output artifacts
+
+`build/m8-evaluation/` contains:
+
+- `manifest.json` — source revision, protocol, 25-scenario/5-comparator/125-run counts, corpus,
+  world-model, evaluator and aggregate comparator fingerprints, proposal-only boundary, and evidence
+  limitations;
+- `runs.jsonl` — one machine-readable row per scenario/comparator pair;
+- `matched-deltas.csv` — four paired comparisons against `GREEDY_BASELINE`, including descriptive
+  dispersion/interval fields;
+- `scenario-summary.csv` — 60 rows grouped by kind, complexity and comparator.
+
+`build/req09-full-graph.json` contains the separate end-to-end graph walkthrough evidence described in
+`M6_APPLICATION_COMPOSITION_AND_REQ09.md`. Both output directories are uploaded together as a single
+GitHub Actions artifact. CI uses `GITHUB_SHA`; local validation uses an explicit local label and is not
+a pinned publication baseline.
+
+## 5. Local result (not a pilot performance claim)
+
+The local deterministic runner completed 25 scenario fixtures × 5 comparators = 125 proposal runs.
+Four matched comparisons were emitted, each paired across all 25 scenarios. The local descriptive
+mean estimated-score deltas versus the greedy comparator were:
+
+| Comparator | Paired scenarios | Mean estimated-score delta | Descriptive normal-approximation interval |
+|---|---:|---:|---:|
+| CoT sequential | 25 | 0.084816 | [0.067849, 0.101783] |
+| ToT bounded search | 25 | 0.084816 | [0.067849, 0.101783] |
+| RAP-inspired MCTS | 25 | 0.083296 | [0.064911, 0.101681] |
+| Hybrid router | 25 | 0.083296 | [0.064911, 0.101681] |
+
+These are estimated planner scores generated by the deterministic evaluator, not realized fulfillment,
+customer service, cost, or safety outcomes. They do not establish that one algorithm is better in a
+production system, that an adaptive mechanism learned, or that a paper mechanism has been validated.
+The values are reported to make the local run reproducible and transparent, not as a marketing claim.
+The GitHub run will produce the source-pinned authoritative artifact.
+
+## 6. B3 feedback evaluation gate
+
+The evaluation-only B3 feedback gate can derive a `SHADOW` candidate only from outcome records
+independently verified by an injected verifier. Holdout evaluation requires a separate injected
+verifier for each paired baseline/candidate run, distinct experimental units from training, unique run
+fingerprints, a minimum of five holdout scenarios, finite metrics, no safety regression, bounded mean
+resource increase, and a positive lower interval bound. A successful result is only eligible for a
+separate trusted activation review; `activation_permitted` remains false.
+
+The planner-only M8 corpus has zero verified downstream outcomes and therefore cannot train B3. The
+gate's test doubles verify contract behavior, not real outcome verification. A host implementation
+must verify source records against authoritative simulator receipts/observations before providing a
+verifier. No B3 policy is activated by this repository's M6 evaluation.
+
+## 7. Not completed by this evaluation batch
+
+- End-to-end execution of all 25 lifecycle/failure scenarios (the majority are planner-only inputs).
+- Mechanism ablations for B1, B2, B3, B4, B6 and their interactions.
+- Consequence-severity stratification (not present in source register fields).
+- Statistical generalization or claims about live business outcomes.
+- A full per-run S/C/T/P/F/L/R mechanism trace for every scenario; REQ-09 graph events and per-mechanism
+  unit tests provide the current narrower evidence.
+- Human review that changes the REQ-09 episode from recorded/unverified to trusted.
+
+These require separate lifecycle adapters, outcome evidence, reviewed experimental design, and
+independent verification. They are not inferred from the 125 planner rows.

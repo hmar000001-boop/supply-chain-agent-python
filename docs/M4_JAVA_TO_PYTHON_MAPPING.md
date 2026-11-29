@@ -9,10 +9,10 @@
 | `runtime/langchain4j/LangChain4jRequestInterpreter.java` | `runtime/langchain_interpreter.py` | Structured Pydantic classification; recognized labels map to a closed enum; unknown output maps to `UNKNOWN` and escalates. |
 | `runtime/langchain4j/LangChain4jReasoningProvider.java` | `runtime/langchain_reasoning.py` | Structured Pydantic assessment, exact supplied-evidence citation validation, bounded outputs and no tool/dispatch authority. |
 | `runtime/langchain4j/ReasoningModelResponse.java` | `StructuredReasoningResponse` | Pydantic DTO with extra fields forbidden and bounded lists/strings. |
-| `runtime/cognitive/CognitiveCycleServiceOperations.java` | M6 composition target | Not implemented in M4. Java M6 source composes decision and lifecycle services; Python concrete composition is deferred until M5 persistence adapters and M6 application assembly. |
-| `runtime/cognitive/decision/CognitiveCycleDecisionServices.java` | M6 composition target over M1–M3 | Python domain, memory, planner and mechanism primitives exist; production composition and artifact/repository adapters remain M6. |
-| `runtime/cognitive/lifecycle/CognitiveCycleLifecycleServices.java` | M6 composition target over M1–M3/M5 | Python contracts and lifecycle mechanisms exist; identity, durable approval, dispatch, observation and repository wiring remain M5/M6. |
-| `app/cognitive/CognitiveCycleApplicationGraph.java` | M6 application composition target | M4 builds/compiles the graph from an explicit operations adapter; concrete application builder is deferred. |
+| `runtime/cognitive/CognitiveCycleServiceOperations.java` | `application.composition.CognitiveCycleServiceOperations` (M6) | M6 now delegates the graph port through typed decision/lifecycle bundles and requires the same decision-service and budget-guard instances. |
+| `runtime/cognitive/decision/CognitiveCycleDecisionServices.java` | `application.composition.CognitiveCycleDecisionServices` (M6) | Typed decision-service protocol for retrieval, workspace admission, planning and candidate evaluation; the host supplies its concrete service implementation. |
+| `runtime/cognitive/lifecycle/CognitiveCycleLifecycleServices.java` | `application.composition.CognitiveCycleLifecycleServices` (M6) | Typed lifecycle protocol; M5 supplies durable repositories, while trusted host identity/domain/authority adapters remain host responsibilities. |
+| `app/cognitive/CognitiveCycleApplicationGraph.java` | `application.composition.open_postgres_cognitive_cycle_application` (M6) | Opens scoped M5 repositories and PostgreSQL checkpointer, then compiles the graph from an explicit host service factory. |
 
 ## Source fidelity notes
 
@@ -25,3 +25,11 @@
 - Observation-memory conflict recovery does not re-dispatch an action.
 - An outcome episode is recorded unverified; trusted experience requires separate verification.
 - M4 does not claim durable memory, mechanism, budget or action-ledger persistence. Those remain M5.
+
+
+## M6 follow-up
+
+The M6 composition contract and PostgreSQL application context are now implemented. They deliberately do
+not provide default production decision services or authenticate human actors; the host must supply those
+trusted adapters. The deterministic REQ-09 sample and its limits are documented in
+`M6_APPLICATION_COMPOSITION_AND_REQ09.md`.
