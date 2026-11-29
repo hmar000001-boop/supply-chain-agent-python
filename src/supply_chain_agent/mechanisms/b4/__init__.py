@@ -25,7 +25,7 @@ B4_TRACE = MechanismTraceability(
     state="Versioned recovery intention with immutable objective fingerprint, owner, method, active plan, lifecycle status and transition evidence.",
     control="Owner and decision-governor identities authorize typed lifecycle transitions; model proposals are not actors.",
     trigger="Explicit reconsideration triggers, delegation returns, suspension/resumption, proof-backed completion or independently authorized termination.",
-    persistence="In-memory compare-and-set repository and append-only transition recorder; durable persistence is deferred to M5.",
+    persistence="Scope-bound PostgreSQL compare-and-set intention storage commits each revision with its append-only transition event in one transaction; in-memory adapters remain for unit tests.",
     failure="Reject stale versions, unauthorized actors, unapproved triggers, method changes outside reconsideration and any objective-fingerprint drift.",
     learning="Transition history is auditable; no adaptive future method-selection policy is claimed.",
     resources="Intention version, transition actor, evidence references and continuation deadline/authority condition.",
@@ -549,9 +549,14 @@ class RecoveryIntentionService:
                                          continuation or ContinuationCondition.until_objective_verified(),
                                          triggers if triggers is not None else frozenset(ReconsiderationTrigger),
                                          policy, at)
-        self._repository.save_new(value)
-        self._recorder.record(IntentionTransition(0, value.id, -1, 0, TransitionKind.CREATED,
-                                                   owner, at, value.objective_fingerprint))
+        transition = IntentionTransition(0, value.id, -1, 0, TransitionKind.CREATED,
+                                         owner, at, value.objective_fingerprint)
+        atomic_create = getattr(self._repository, "save_new_with_transition", None)
+        if callable(atomic_create):
+            atomic_create(value, transition)
+        else:
+            self._repository.save_new(value)
+            self._recorder.record(transition)
         return value
 
     def find(self, intention_id: RecoveryIntentionId) -> RecoveryIntention | None:
@@ -569,12 +574,19 @@ class RecoveryIntentionService:
         if before.version != expected_version:
             raise MechanismVersionConflict("recovery intention version mismatch")
         after = operation(before)
-        if not self._repository.compare_and_set(intention_id, expected_version, after):
-            raise MechanismVersionConflict("recovery intention changed concurrently")
         kind = self._classify(before, after)
-        self._recorder.record(IntentionTransition(0, intention_id, before.version, after.version,
-                                                   kind, require_text(actor, "actor"),
-                                                   after.updated_at, after.objective_fingerprint))
+        transition = IntentionTransition(0, intention_id, before.version, after.version,
+                                         kind, require_text(actor, "actor"),
+                                         after.updated_at, after.objective_fingerprint)
+        atomic_update = getattr(self._repository, "compare_and_set_with_transition", None)
+        if callable(atomic_update):
+            changed = atomic_update(intention_id, expected_version, after, transition)
+        else:
+            changed = self._repository.compare_and_set(intention_id, expected_version, after)
+            if changed:
+                self._recorder.record(transition)
+        if not changed:
+            raise MechanismVersionConflict("recovery intention changed concurrently")
         return after
 
     @staticmethod

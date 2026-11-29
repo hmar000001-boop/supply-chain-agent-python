@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
+from typing import Protocol
 
 from ...memory.common import EvidenceReference, MemoryScopeId, require_aware, require_text
 from ..common import MechanismTraceability, MechanismVersionConflict
@@ -16,7 +17,7 @@ B2_TRACE = MechanismTraceability(
     state="Typed impasse signals and versioned child cases bound to parent request, scope, working-memory version and objective fingerprint.",
     control="The parent lifecycle and ImpasseResolutionService own case transitions; the child can return findings only.",
     trigger="Typed validator signals open a bounded investigation with a deadline and child-action budget.",
-    persistence="In-memory compare-and-set case/draft repositories and immutable content-addressed recovery artifacts; durable case, draft and artifact adapters are deferred to M5.",
+    persistence="Scope-bound compare-and-set case/draft repositories, durable PostgreSQL case/draft adapters and immutable content-addressed recovery artifacts; graph checkpoints remain separate.",
     failure="Reject child write capabilities, scope or parent mismatch, stale parent version, expired cases and action-budget overruns; unresolved work escalates.",
     learning="Verified child findings may produce typed recovery drafts that require independent approval, evidence/descriptor revalidation, separate procedural validation and third-party activation; drafts are staged as inactive procedural memory.",
     resources="Child capabilities, maximum action count and investigation deadline; B6 can govern compute separately.",
@@ -297,6 +298,16 @@ class ImpasseResolutionCase:
                        terminal_reason="resolution deadline exceeded", version=self.version + 1)
 
 
+class ImpasseCaseRepository(Protocol):
+    """Repository contract for scope-qualified, versioned B2 child cases."""
+
+    def save_new(self, case: ImpasseResolutionCase) -> None: ...
+    def find_by_id(self, case_id: str) -> ImpasseResolutionCase | None: ...
+    def compare_and_set(
+        self, case_id: str, expected_version: int, replacement: ImpasseResolutionCase
+    ) -> bool: ...
+
+
 class InMemoryImpasseCaseRepository:
     def __init__(self) -> None:
         self._cases: dict[str, ImpasseResolutionCase] = {}
@@ -325,7 +336,7 @@ class InMemoryImpasseCaseRepository:
 
 
 class ImpasseResolutionService:
-    def __init__(self, repository: InMemoryImpasseCaseRepository,
+    def __init__(self, repository: ImpasseCaseRepository,
                  detector: DeterministicImpasseDetector | None = None) -> None:
         self._repository = repository
         self._detector = detector or DeterministicImpasseDetector()
@@ -385,7 +396,7 @@ class ImpasseResolutionService:
 
 __all__ = [
     "B2_TRACE", "ChildCapability", "ChildResolutionResult", "DeterministicImpasseDetector",
-    "ImpasseCaseStatus", "ImpasseResolutionCase", "ImpasseResolutionService", "ImpasseSeverity",
+    "ImpasseCaseRepository", "ImpasseCaseStatus", "ImpasseResolutionCase", "ImpasseResolutionService", "ImpasseSeverity",
     "ImpasseSignal", "ImpasseType", "InMemoryImpasseCaseRepository", "ParentContextSnapshot",
     "ResolutionDisposition", "ResolutionFinding",
 ]
