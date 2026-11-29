@@ -1,0 +1,5 @@
+path,change,purpose
+src/supply_chain_agent/persistence/composition.py,RESTORED,Restore canonical M5 PostgreSQL persistence and LangGraph checkpointer composition helpers
+tests/integration/application/test_req09_postgres_full_graph.py,MODIFIED,Defer PostgreSQL helper import until the integration test executes
+tests/unit/persistence/test_composition_import.py,ADDED,Guard against accidentally omitting the required M5 composition module
+M6_POSTGRES_COMPOSITION_IMPORT_FIX.md,ADDED,Document root cause and GitHub-only application steps

@@ -8,7 +8,6 @@ import pytest
 pytest.importorskip("langgraph")
 
 from supply_chain_agent.application.req09_demo import run_req09_full_graph_demo
-from supply_chain_agent.persistence.composition import postgres_langgraph_checkpointer
 
 
 @pytest.mark.integration
@@ -16,6 +15,11 @@ def test_req09_full_graph_interrupt_resume_uses_postgres_checkpointer() -> None:
     dsn = os.getenv("POSTGRES_DSN")
     if not dsn:
         pytest.skip("POSTGRES_DSN is not configured")
+
+    # Pytest imports test modules before applying -m marker deselection. Keep the
+    # PostgreSQL-only composition import inside the integration test so the
+    # non-database test stage does not import database composition code.
+    from supply_chain_agent.persistence.composition import postgres_langgraph_checkpointer
 
     thread_id = f"m6-req09-{uuid.uuid4()}"
     with postgres_langgraph_checkpointer(dsn) as checkpointer:
