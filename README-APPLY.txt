@@ -1,19 +1,30 @@
-Ruff CI review-report change set
-================================
+RUFF REMOVAL — CHANGE-ONLY PACKAGE
 
-This ZIP contains only the modified workflow file and its patch/manifest. It does not contain the repository.
+Target repository path:
+  .github/workflows/ci.yml
 
-Apply at the root of `supply-chain-agent-python`, preserving the `.github/workflows/ci.yml` path.
+This package replaces the workflow file using the exact workflow you pasted,
+with all three Ruff-related blocks removed:
+  1. Run Ruff formatting and lint checks
+  2. Upload Ruff diagnostics
+  3. Enforce Ruff checks
 
-What changes:
-- Retains the existing Ruff formatting + safe-fix proposal stage and its existing artifact.
-- Adds a report step which publishes the detailed remaining Ruff findings directly into the GitHub Actions Job Summary.
-- Reports before/after counts and counts by rule.
-- Includes source context for non-E501 findings.
-- Groups E501 findings by source file and gives exact line/column, line length and a short source preview.
-- Does not use unsafe fixes, edit committed source, or make remaining Ruff findings a blocking gate.
-- Preserves compile, unit/framework, REQ-09, M8 and PostgreSQL integration stages.
+No other repository files are included or changed.
 
-After the workflow runs, open the run summary and copy the `Ruff review report` section here. It is broken into rule/file sections so you can send only one section at a time if needed. The existing artifact still provides the full JSON and patch for archive/debug use.
+The following checks are preserved:
+  - dependency lock verification/bootstrap
+  - dependency installation
+  - Python compileall
+  - non-PostgreSQL unit/framework tests
+  - REQ-09 deterministic walkthrough
+  - M8 planner evaluation
+  - PostgreSQL integration tests
+  - M6 evidence artifact upload
+  - bootstrapped uv.lock artifact upload
 
-Note: this workflow runs the formatter and safe fixes only in the GitHub runner workspace to prepare a proposal. It does not commit or push these changes.
+IMPORTANT:
+Use the ZIP as a replacement/update package at the repository root.
+The file must overwrite .github/workflows/ci.yml, not be added under a
+nested duplicate directory. After the app pushes the change, inspect the
+new commit's .github/workflows/ci.yml on GitHub. Search that file for
+"Ruff": there should be no matches.
