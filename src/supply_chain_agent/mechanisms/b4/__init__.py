@@ -22,13 +22,38 @@ from ...memory.common import EvidenceReference, MemoryScopeId, require_aware, re
 from ..common import MechanismTraceability, MechanismVersionConflict
 
 B4_TRACE = MechanismTraceability(
-    state="Versioned recovery intention with immutable objective fingerprint, owner, method, active plan, lifecycle status and transition evidence.",
-    control="Owner and decision-governor identities authorize typed lifecycle transitions; model proposals are not actors.",
-    trigger="Explicit reconsideration triggers, delegation returns, suspension/resumption, proof-backed completion or independently authorized termination.",
-    persistence="Scope-bound PostgreSQL compare-and-set intention storage commits each revision with its append-only transition event in one transaction; in-memory adapters remain for unit tests.",
-    failure="Reject stale versions, unauthorized actors, unapproved triggers, method changes outside reconsideration and any objective-fingerprint drift.",
-    learning="Transition history is auditable; no adaptive future method-selection policy is claimed.",
-    resources="Intention version, transition actor, evidence references and continuation deadline/authority condition.",
+    state=(
+        "Versioned recovery intention with immutable objective fingerprint, "
+        "owner, method, active plan, lifecycle status and transition "
+        "evidence."
+    ),
+    control=(
+        "Owner and decision-governor identities authorize typed lifecycle "
+        "transitions; model proposals are not actors."
+    ),
+    trigger=(
+        "Explicit reconsideration triggers, delegation returns, "
+        "suspension/resumption, proof-backed completion or independently "
+        "authorized termination."
+    ),
+    persistence=(
+        "Scope-bound PostgreSQL compare-and-set intention storage commits "
+        "each revision with its append-only transition event in one "
+        "transaction; in-memory adapters remain for unit tests."
+    ),
+    failure=(
+        "Reject stale versions, unauthorized actors, unapproved triggers, "
+        "method changes outside reconsideration and any "
+        "objective-fingerprint drift."
+    ),
+    learning=(
+        "Transition history is auditable; no adaptive future "
+        "method-selection policy is claimed."
+    ),
+    resources=(
+        "Intention version, transition actor, evidence references and "
+        "continuation deadline/authority condition."
+    ),
 )
 
 
@@ -114,7 +139,9 @@ class ObjectiveFingerprint:
 
     def __post_init__(self) -> None:
         normalized = require_text(self.value, "objective fingerprint")
-        if len(normalized) != 64 or any(character not in "0123456789abcdef" for character in normalized):
+        if len(normalized) != 64 or any(
+            character not in "0123456789abcdef" for character in normalized
+        ):
             raise ValueError("objective fingerprint must be lowercase SHA-256 hex")
         object.__setattr__(self, "value", normalized)
 
@@ -145,7 +172,11 @@ class RecoveryMethodReference:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "method_id", require_text(self.method_id, "method_id"))
-        object.__setattr__(self, "candidate_plan_reference", require_text(self.candidate_plan_reference, "candidate_plan_reference"))
+        object.__setattr__(
+            self,
+            "candidate_plan_reference",
+            require_text(self.candidate_plan_reference, "candidate_plan_reference"),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,10 +188,18 @@ class IntentionAuthorityPolicy:
     termination_requires_independent_host_authorization: bool = True
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "objective_owner", require_text(self.objective_owner, "objective_owner"))
-        object.__setattr__(self, "decision_governor", require_text(self.decision_governor, "decision_governor"))
-        transition = frozenset(require_text(actor, "transition actor") for actor in self.transition_actors)
-        termination = frozenset(require_text(actor, "termination actor") for actor in self.termination_actors)
+        object.__setattr__(
+            self, "objective_owner", require_text(self.objective_owner, "objective_owner")
+        )
+        object.__setattr__(
+            self, "decision_governor", require_text(self.decision_governor, "decision_governor")
+        )
+        transition = frozenset(
+            require_text(actor, "transition actor") for actor in self.transition_actors
+        )
+        termination = frozenset(
+            require_text(actor, "termination actor") for actor in self.termination_actors
+        )
         if not {self.objective_owner, self.decision_governor}.issubset(transition):
             raise ValueError("objective owner and decision governor must be transition actors")
         if not termination:
@@ -173,8 +212,13 @@ class IntentionAuthorityPolicy:
     @classmethod
     def standard(cls, owner: str) -> IntentionAuthorityPolicy:
         normalized = require_text(owner, "owner")
-        return cls(normalized, "b4-governor", frozenset({normalized, "b4-governor"}),
-                   frozenset({normalized, "operator"}), True)
+        return cls(
+            normalized,
+            "b4-governor",
+            frozenset({normalized, "b4-governor"}),
+            frozenset({normalized, "operator"}),
+            True,
+        )
 
     def require_transition_actor(self, actor: str) -> str:
         normalized = require_text(actor, "actor")
@@ -238,28 +282,46 @@ class ObjectiveSatisfactionProof:
     verified_at: datetime
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "objective_fingerprint", require_text(self.objective_fingerprint, "objective_fingerprint"))
+        object.__setattr__(
+            self,
+            "objective_fingerprint",
+            require_text(self.objective_fingerprint, "objective_fingerprint"),
+        )
         values = tuple(self.evidence)
         if not values:
             raise ValueError("completion requires evidence")
         object.__setattr__(self, "evidence", values)
         object.__setattr__(self, "verifier", require_text(self.verifier, "verifier"))
-        object.__setattr__(self, "verification_policy", require_text(self.verification_policy, "verification_policy"))
-        if len(self.objective_fingerprint) != 64 or any(c not in "0123456789abcdef" for c in self.objective_fingerprint):
+        object.__setattr__(
+            self,
+            "verification_policy",
+            require_text(self.verification_policy, "verification_policy"),
+        )
+        if len(self.objective_fingerprint) != 64 or any(
+            c not in "0123456789abcdef" for c in self.objective_fingerprint
+        ):
             raise ValueError("completion proof objective fingerprint must be lowercase SHA-256")
         require_aware(self.verified_at, "verified_at")
 
 
 @dataclass(frozen=True, slots=True)
 class HostTerminationAuthorization:
-    """Host-issued authorization assertion; authentication and issuance remain host responsibilities."""
+    (
+        "Host-issued authorization assertion; authentication and issuance "
+        "remain host responsibilities."
+    )
+
     actor: str
     authorization_reference: str
     authorized_at: datetime
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "actor", require_text(self.actor, "actor"))
-        object.__setattr__(self, "authorization_reference", require_text(self.authorization_reference, "authorization_reference"))
+        object.__setattr__(
+            self,
+            "authorization_reference",
+            require_text(self.authorization_reference, "authorization_reference"),
+        )
         require_aware(self.authorized_at, "authorized_at")
 
 
@@ -301,17 +363,27 @@ class RecoveryIntention:
     terminated_by: str | None = None
 
     def __post_init__(self) -> None:
-        if len(self.objective_fingerprint) != 64 or any(c not in "0123456789abcdef" for c in self.objective_fingerprint):
+        if len(self.objective_fingerprint) != 64 or any(
+            c not in "0123456789abcdef" for c in self.objective_fingerprint
+        ):
             raise ValueError("invalid objective fingerprint")
-        object.__setattr__(self, "objective_owner", require_text(self.objective_owner, "objective_owner"))
+        object.__setattr__(
+            self, "objective_owner", require_text(self.objective_owner, "objective_owner")
+        )
         object.__setattr__(self, "objective_id", require_text(self.objective_id, "objective_id"))
         if self.authority_policy.objective_owner != self.objective_owner:
             raise PermissionError("intention objective owner differs from its authority policy")
         object.__setattr__(self, "protected_constraints", frozenset(self.protected_constraints))
         object.__setattr__(self, "reason", self.reason.strip())
         object.__setattr__(self, "rationale", require_text(self.rationale, "rationale"))
-        object.__setattr__(self, "active_plan_reference", require_text(self.active_plan_reference, "active_plan_reference"))
-        object.__setattr__(self, "reconsideration_triggers", frozenset(self.reconsideration_triggers))
+        object.__setattr__(
+            self,
+            "active_plan_reference",
+            require_text(self.active_plan_reference, "active_plan_reference"),
+        )
+        object.__setattr__(
+            self, "reconsideration_triggers", frozenset(self.reconsideration_triggers)
+        )
         if self.version < 0:
             raise ValueError("intention version cannot be negative")
         require_aware(self.created_at, "created_at")
@@ -325,107 +397,183 @@ class RecoveryIntention:
         if (self.status == IntentionStatus.COMPLETED) != (self.completion_proof is not None):
             raise ValueError("completion proof must exist exactly for completed intentions")
         terminal_metadata = self.termination_reason is not None and self.terminated_by is not None
-        if (self.status in (IntentionStatus.COMPLETED, IntentionStatus.TERMINATED)) != terminal_metadata:
-            raise ValueError("terminal intention metadata must exist exactly for completed/terminated intentions")
-        if self.status == IntentionStatus.COMPLETED and self.termination_reason != IntentionTerminationReason.OBJECTIVE_VERIFIED:
+        if (
+            self.status in (IntentionStatus.COMPLETED, IntentionStatus.TERMINATED)
+        ) != terminal_metadata:
+            raise ValueError(
+                "terminal intention metadata must exist exactly for completed/terminated intentions"
+            )
+        if (
+            self.status == IntentionStatus.COMPLETED
+            and self.termination_reason != IntentionTerminationReason.OBJECTIVE_VERIFIED
+        ):
             raise ValueError("completed intention must carry OBJECTIVE_VERIFIED")
 
     @classmethod
-    def create(cls, intention_id: RecoveryIntentionId, objective: RecoveryObjective,
-               scope_id: MemoryScopeId, owner: str, method: RecoveryMethodReference,
-               rationale: str, continuation: ContinuationCondition,
-               triggers: frozenset[ReconsiderationTrigger], authority_policy: IntentionAuthorityPolicy,
-               at: datetime) -> RecoveryIntention:
+    def create(
+        cls,
+        intention_id: RecoveryIntentionId,
+        objective: RecoveryObjective,
+        scope_id: MemoryScopeId,
+        owner: str,
+        method: RecoveryMethodReference,
+        rationale: str,
+        continuation: ContinuationCondition,
+        triggers: frozenset[ReconsiderationTrigger],
+        authority_policy: IntentionAuthorityPolicy,
+        at: datetime,
+    ) -> RecoveryIntention:
         require_aware(at, "at")
         if objective.status.name != "ACTIVE":
             raise ValueError("only an active recovery objective can create an intention")
         if authority_policy.objective_owner != owner:
             raise PermissionError("intention owner differs from authority policy objective owner")
-        return cls(intention_id, scope_id, objective.id.value, ObjectiveFingerprint.from_objective(objective).value,
-                   owner, frozenset(item.name for item in objective.hard_constraints), method,
-                   IntentionStatus.ACTIVE, 0, at, at, "", None, None, None,
-                   require_text(rationale, "rationale"), method.candidate_plan_reference,
-                   continuation, frozenset(triggers), authority_policy)
+        return cls(
+            intention_id,
+            scope_id,
+            objective.id.value,
+            ObjectiveFingerprint.from_objective(objective).value,
+            owner,
+            frozenset(item.name for item in objective.hard_constraints),
+            method,
+            IntentionStatus.ACTIVE,
+            0,
+            at,
+            at,
+            "",
+            None,
+            None,
+            None,
+            require_text(rationale, "rationale"),
+            method.candidate_plan_reference,
+            continuation,
+            frozenset(triggers),
+            authority_policy,
+        )
 
-    def _revise(self, *, status: IntentionStatus, at: datetime, reason: str,
-                resume_status: IntentionStatus | None = None, delegation_id: str | None = None,
-                method: RecoveryMethodReference | None = None,
-                active_plan_reference: str | None = None,
-                completion_proof: ObjectiveSatisfactionProof | None = None,
-                termination_reason: IntentionTerminationReason | None = None,
-                terminated_by: str | None = None) -> RecoveryIntention:
+    def _revise(
+        self,
+        *,
+        status: IntentionStatus,
+        at: datetime,
+        reason: str,
+        resume_status: IntentionStatus | None = None,
+        delegation_id: str | None = None,
+        method: RecoveryMethodReference | None = None,
+        active_plan_reference: str | None = None,
+        completion_proof: ObjectiveSatisfactionProof | None = None,
+        termination_reason: IntentionTerminationReason | None = None,
+        terminated_by: str | None = None,
+    ) -> RecoveryIntention:
         require_aware(at, "at")
         if at < self.updated_at:
             raise ValueError("intention time cannot move backwards")
-        return replace(self, status=status, version=self.version + 1, updated_at=at, reason=require_text(reason, "reason"),
-                       resume_status=resume_status, delegation_id=delegation_id,
-                       current_method=method or self.current_method,
-                       active_plan_reference=active_plan_reference or self.active_plan_reference,
-                       completion_proof=completion_proof, termination_reason=termination_reason,
-                       terminated_by=terminated_by)
+        return replace(
+            self,
+            status=status,
+            version=self.version + 1,
+            updated_at=at,
+            reason=require_text(reason, "reason"),
+            resume_status=resume_status,
+            delegation_id=delegation_id,
+            current_method=method or self.current_method,
+            active_plan_reference=active_plan_reference or self.active_plan_reference,
+            completion_proof=completion_proof,
+            termination_reason=termination_reason,
+            terminated_by=terminated_by,
+        )
 
-    def request_reconsideration(self, trigger: ReconsiderationTrigger, actor: str, reason: str,
-                                at: datetime) -> RecoveryIntention:
+    def request_reconsideration(
+        self, trigger: ReconsiderationTrigger, actor: str, reason: str, at: datetime
+    ) -> RecoveryIntention:
         if self.status != IntentionStatus.ACTIVE:
             raise RuntimeError("only an active intention can request reconsideration")
         if trigger not in self.reconsideration_triggers:
             raise PermissionError(f"reconsideration trigger is not permitted: {trigger}")
         normalized_actor = self.authority_policy.require_transition_actor(actor)
-        return self._revise(status=IntentionStatus.RECONSIDERATION_PENDING, at=at,
-                            reason=f"{reason} [trigger={trigger.value}] [actor={normalized_actor}]")
+        return self._revise(
+            status=IntentionStatus.RECONSIDERATION_PENDING,
+            at=at,
+            reason=f"{reason} [trigger={trigger.value}] [actor={normalized_actor}]",
+        )
 
-    def change_method(self, method: RecoveryMethodReference, asserted_fingerprint: str,
-                      actor: str, at: datetime) -> RecoveryIntention:
+    def change_method(
+        self, method: RecoveryMethodReference, asserted_fingerprint: str, actor: str, at: datetime
+    ) -> RecoveryIntention:
         if self.status != IntentionStatus.RECONSIDERATION_PENDING:
             raise RuntimeError("method can change only after reconsideration is requested")
         if asserted_fingerprint != self.objective_fingerprint:
             raise PermissionError("method change cannot alter the protected objective")
         normalized_actor = self.authority_policy.require_transition_actor(actor)
-        return self._revise(status=IntentionStatus.ACTIVE, at=at,
-                            reason=f"method changed by {normalized_actor}", method=method,
-                            active_plan_reference=method.candidate_plan_reference)
+        return self._revise(
+            status=IntentionStatus.ACTIVE,
+            at=at,
+            reason=f"method changed by {normalized_actor}",
+            method=method,
+            active_plan_reference=method.candidate_plan_reference,
+        )
 
     def bind_active_plan(self, plan_reference: str, actor: str, at: datetime) -> RecoveryIntention:
         if self.status != IntentionStatus.ACTIVE:
             raise RuntimeError("only an active intention can bind a plan")
         normalized_actor = self.authority_policy.require_transition_actor(actor)
-        return self._revise(status=self.status, at=at, reason=f"active plan bound by {normalized_actor}",
-                            active_plan_reference=require_text(plan_reference, "plan_reference"))
+        return self._revise(
+            status=self.status,
+            at=at,
+            reason=f"active plan bound by {normalized_actor}",
+            active_plan_reference=require_text(plan_reference, "plan_reference"),
+        )
 
     def suspend(self, actor: str, reason: str, at: datetime) -> RecoveryIntention:
         if self.status not in (IntentionStatus.ACTIVE, IntentionStatus.RECONSIDERATION_PENDING):
             raise RuntimeError("intention cannot be suspended from its current status")
         normalized_actor = self.authority_policy.require_transition_actor(actor)
-        return self._revise(status=IntentionStatus.SUSPENDED, at=at,
-                            reason=f"{reason} [actor={normalized_actor}]", resume_status=self.status)
+        return self._revise(
+            status=IntentionStatus.SUSPENDED,
+            at=at,
+            reason=f"{reason} [actor={normalized_actor}]",
+            resume_status=self.status,
+        )
 
     def resume(self, actor: str, at: datetime) -> RecoveryIntention:
         if self.status != IntentionStatus.SUSPENDED or self.resume_status is None:
             raise RuntimeError("intention is not suspended")
         normalized_actor = self.authority_policy.require_transition_actor(actor)
-        return self._revise(status=self.resume_status, at=at, reason=f"resumed by {normalized_actor}")
+        return self._revise(
+            status=self.resume_status, at=at, reason=f"resumed by {normalized_actor}"
+        )
 
     def delegate(self, actor: str, child_case_id: str, at: datetime) -> RecoveryIntention:
         if self.status != IntentionStatus.ACTIVE:
             raise RuntimeError("only active intention can delegate an investigation")
         normalized_actor = self.authority_policy.require_transition_actor(actor)
-        return self._revise(status=IntentionStatus.DELEGATED, at=at,
-                            reason=f"bounded investigation delegated by {normalized_actor}",
-                            delegation_id=require_text(child_case_id, "child_case_id"))
+        return self._revise(
+            status=IntentionStatus.DELEGATED,
+            at=at,
+            reason=f"bounded investigation delegated by {normalized_actor}",
+            delegation_id=require_text(child_case_id, "child_case_id"),
+        )
 
-    def return_from_delegation(self, actor: str, child_case_id: str,
-                               result: DelegationReturn, at: datetime) -> RecoveryIntention:
+    def return_from_delegation(
+        self, actor: str, child_case_id: str, result: DelegationReturn, at: datetime
+    ) -> RecoveryIntention:
         if self.status != IntentionStatus.DELEGATED or self.delegation_id != child_case_id:
             raise RuntimeError("delegation return does not match active child")
         normalized_actor = self.authority_policy.require_transition_actor(actor)
         if result == DelegationReturn.METHOD_RECONSIDERATION_REQUIRED:
-            if ReconsiderationTrigger.DELEGATED_INVESTIGATION_RETURNED not in self.reconsideration_triggers:
+            if (
+                ReconsiderationTrigger.DELEGATED_INVESTIGATION_RETURNED
+                not in self.reconsideration_triggers
+            ):
                 raise PermissionError("delegation return is not an allowed reconsideration trigger")
             next_status = IntentionStatus.RECONSIDERATION_PENDING
         else:
             next_status = IntentionStatus.ACTIVE
-        return self._revise(status=next_status, at=at,
-                            reason=f"delegation returned by {normalized_actor}: {result.value}")
+        return self._revise(
+            status=next_status,
+            at=at,
+            reason=f"delegation returned by {normalized_actor}: {result.value}",
+        )
 
     def complete(self, proof: ObjectiveSatisfactionProof, at: datetime) -> RecoveryIntention:
         if self.status != IntentionStatus.ACTIVE:
@@ -435,13 +583,22 @@ class RecoveryIntention:
         require_aware(at, "at")
         if proof.verified_at < self.updated_at or proof.verified_at > at or at < self.updated_at:
             raise ValueError("completion proof time is outside intention lifecycle")
-        return self._revise(status=IntentionStatus.COMPLETED, at=at, reason="objective verified",
-                            completion_proof=proof, termination_reason=IntentionTerminationReason.OBJECTIVE_VERIFIED,
-                            terminated_by=proof.verifier)
+        return self._revise(
+            status=IntentionStatus.COMPLETED,
+            at=at,
+            reason="objective verified",
+            completion_proof=proof,
+            termination_reason=IntentionTerminationReason.OBJECTIVE_VERIFIED,
+            terminated_by=proof.verifier,
+        )
 
-    def terminate_after_host_authorization(self, authorization: HostTerminationAuthorization,
-                                           reason: str, termination: IntentionTerminationReason,
-                                           at: datetime) -> RecoveryIntention:
+    def terminate_after_host_authorization(
+        self,
+        authorization: HostTerminationAuthorization,
+        reason: str,
+        termination: IntentionTerminationReason,
+        at: datetime,
+    ) -> RecoveryIntention:
         actor = self.authority_policy.require_termination_actor(authorization.actor)
         if not self.authority_policy.termination_requires_independent_host_authorization:
             raise PermissionError("independent host authorization boundary is required")
@@ -452,11 +609,20 @@ class RecoveryIntention:
             raise RuntimeError("intention is already terminal")
         if termination == IntentionTerminationReason.OBJECTIVE_VERIFIED:
             raise ValueError("use evidence-backed completion for OBJECTIVE_VERIFIED")
-        return self._revise(status=IntentionStatus.TERMINATED, at=at,
-                            reason=f"{actor}: {require_text(reason, 'reason')} [host-auth={authorization.authorization_reference}]",
-                            termination_reason=termination, terminated_by=actor)
+        return self._revise(
+            status=IntentionStatus.TERMINATED,
+            at=at,
+            reason=(
+                f"{actor}: {require_text(reason, "reason")} [host-"
+                f"auth={authorization.authorization_reference}]"
+            ),
+            termination_reason=termination,
+            terminated_by=actor,
+        )
 
-    def continuation_expired(self, at: datetime, objective_verified: bool, authority_released: bool) -> bool:
+    def continuation_expired(
+        self, at: datetime, objective_verified: bool, authority_released: bool
+    ) -> bool:
         return self.continuation_condition.expired(at, objective_verified, authority_released)
 
 
@@ -475,8 +641,12 @@ class IntentionTransition:
 class RecoveryIntentionRepository(Protocol):
     def save_new(self, intention: RecoveryIntention) -> None: ...
     def find_by_id(self, intention_id: RecoveryIntentionId) -> RecoveryIntention | None: ...
-    def compare_and_set(self, intention_id: RecoveryIntentionId, expected_version: int,
-                        replacement: RecoveryIntention) -> bool: ...
+    def compare_and_set(
+        self,
+        intention_id: RecoveryIntentionId,
+        expected_version: int,
+        replacement: RecoveryIntention,
+    ) -> bool: ...
 
 
 class InMemoryRecoveryIntentionRepository:
@@ -496,8 +666,12 @@ class InMemoryRecoveryIntentionRepository:
         with self._lock:
             return self._values.get(intention_id)
 
-    def compare_and_set(self, intention_id: RecoveryIntentionId, expected_version: int,
-                        replacement: RecoveryIntention) -> bool:
+    def compare_and_set(
+        self,
+        intention_id: RecoveryIntentionId,
+        expected_version: int,
+        replacement: RecoveryIntention,
+    ) -> bool:
         with self._lock:
             current = self._values.get(intention_id)
             if current is None:
@@ -531,26 +705,44 @@ class InMemoryRecoveryIntentionTransitionRecorder:
 
 
 class RecoveryIntentionService:
-    def __init__(self, repository: RecoveryIntentionRepository,
-                 recorder: RecoveryIntentionTransitionRecorder | None = None) -> None:
+    def __init__(
+        self,
+        repository: RecoveryIntentionRepository,
+        recorder: RecoveryIntentionTransitionRecorder | None = None,
+    ) -> None:
         self._repository = repository
         self._recorder = recorder or InMemoryRecoveryIntentionTransitionRecorder()
 
-    def create(self, objective: RecoveryObjective, scope_id: MemoryScopeId, owner: str,
-               method: RecoveryMethodReference, at: datetime, *,
-               rationale: str | None = None,
-               continuation: ContinuationCondition | None = None,
-               triggers: frozenset[ReconsiderationTrigger] | None = None,
-               authority_policy: IntentionAuthorityPolicy | None = None,
-               intention_id: RecoveryIntentionId | None = None) -> RecoveryIntention:
+    def create(
+        self,
+        objective: RecoveryObjective,
+        scope_id: MemoryScopeId,
+        owner: str,
+        method: RecoveryMethodReference,
+        at: datetime,
+        *,
+        rationale: str | None = None,
+        continuation: ContinuationCondition | None = None,
+        triggers: frozenset[ReconsiderationTrigger] | None = None,
+        authority_policy: IntentionAuthorityPolicy | None = None,
+        intention_id: RecoveryIntentionId | None = None,
+    ) -> RecoveryIntention:
         policy = authority_policy or IntentionAuthorityPolicy.standard(owner)
-        value = RecoveryIntention.create(intention_id or RecoveryIntentionId.random(), objective, scope_id,
-                                         owner, method, rationale or objective.description,
-                                         continuation or ContinuationCondition.until_objective_verified(),
-                                         triggers if triggers is not None else frozenset(ReconsiderationTrigger),
-                                         policy, at)
-        transition = IntentionTransition(0, value.id, -1, 0, TransitionKind.CREATED,
-                                         owner, at, value.objective_fingerprint)
+        value = RecoveryIntention.create(
+            intention_id or RecoveryIntentionId.random(),
+            objective,
+            scope_id,
+            owner,
+            method,
+            rationale or objective.description,
+            continuation or ContinuationCondition.until_objective_verified(),
+            triggers if triggers is not None else frozenset(ReconsiderationTrigger),
+            policy,
+            at,
+        )
+        transition = IntentionTransition(
+            0, value.id, -1, 0, TransitionKind.CREATED, owner, at, value.objective_fingerprint
+        )
         atomic_create = getattr(self._repository, "save_new_with_transition", None)
         if callable(atomic_create):
             atomic_create(value, transition)
@@ -568,16 +760,28 @@ class RecoveryIntentionService:
             raise KeyError(f"unknown intention: {intention_id.value}")
         return value
 
-    def _update(self, intention_id: RecoveryIntentionId, expected_version: int, actor: str,
-                operation: Callable[[RecoveryIntention], RecoveryIntention]) -> RecoveryIntention:
+    def _update(
+        self,
+        intention_id: RecoveryIntentionId,
+        expected_version: int,
+        actor: str,
+        operation: Callable[[RecoveryIntention], RecoveryIntention],
+    ) -> RecoveryIntention:
         before = self.get(intention_id)
         if before.version != expected_version:
             raise MechanismVersionConflict("recovery intention version mismatch")
         after = operation(before)
         kind = self._classify(before, after)
-        transition = IntentionTransition(0, intention_id, before.version, after.version,
-                                         kind, require_text(actor, "actor"),
-                                         after.updated_at, after.objective_fingerprint)
+        transition = IntentionTransition(
+            0,
+            intention_id,
+            before.version,
+            after.version,
+            kind,
+            require_text(actor, "actor"),
+            after.updated_at,
+            after.objective_fingerprint,
+        )
         atomic_update = getattr(self._repository, "compare_and_set_with_transition", None)
         if callable(atomic_update):
             changed = atomic_update(intention_id, expected_version, after, transition)
@@ -591,11 +795,17 @@ class RecoveryIntentionService:
 
     @staticmethod
     def _classify(before: RecoveryIntention, after: RecoveryIntention) -> TransitionKind:
-        if after.version != before.version + 1 or after.objective_fingerprint != before.objective_fingerprint:
+        if (
+            after.version != before.version + 1
+            or after.objective_fingerprint != before.objective_fingerprint
+        ):
             raise PermissionError("invalid B4 transition invariant")
         if before.current_method != after.current_method:
             return TransitionKind.METHOD_CHANGED
-        if before.status != IntentionStatus.RECONSIDERATION_PENDING and after.status == IntentionStatus.RECONSIDERATION_PENDING:
+        if (
+            before.status != IntentionStatus.RECONSIDERATION_PENDING
+            and after.status == IntentionStatus.RECONSIDERATION_PENDING
+        ):
             return TransitionKind.RECONSIDERATION_REQUESTED
         if before.status != after.status:
             return {
@@ -603,67 +813,151 @@ class RecoveryIntentionService:
                 IntentionStatus.DELEGATED: TransitionKind.DELEGATED,
                 IntentionStatus.COMPLETED: TransitionKind.COMPLETED,
                 IntentionStatus.TERMINATED: TransitionKind.TERMINATED,
-            }.get(after.status, TransitionKind.RESUMED if before.status == IntentionStatus.SUSPENDED else TransitionKind.DELEGATION_RETURNED)
+            }.get(
+                after.status,
+                TransitionKind.RESUMED
+                if before.status == IntentionStatus.SUSPENDED
+                else TransitionKind.DELEGATION_RETURNED,
+            )
         if before.active_plan_reference != after.active_plan_reference:
             return TransitionKind.ACTIVE_PLAN_BOUND
         return TransitionKind.OTHER
 
-    def request_reconsideration(self, intention_id: RecoveryIntentionId, version: int,
-                                trigger: ReconsiderationTrigger, actor: str, reason: str,
-                                at: datetime) -> RecoveryIntention:
-        return self._update(intention_id, version, actor,
-                            lambda current: current.request_reconsideration(trigger, actor, reason, at))
+    def request_reconsideration(
+        self,
+        intention_id: RecoveryIntentionId,
+        version: int,
+        trigger: ReconsiderationTrigger,
+        actor: str,
+        reason: str,
+        at: datetime,
+    ) -> RecoveryIntention:
+        return self._update(
+            intention_id,
+            version,
+            actor,
+            lambda current: current.request_reconsideration(trigger, actor, reason, at),
+        )
 
-    def change_method(self, intention_id: RecoveryIntentionId, version: int,
-                      method: RecoveryMethodReference, objective_fingerprint: str,
-                      actor: str, at: datetime) -> RecoveryIntention:
-        return self._update(intention_id, version, actor,
-                            lambda current: current.change_method(method, objective_fingerprint, actor, at))
+    def change_method(
+        self,
+        intention_id: RecoveryIntentionId,
+        version: int,
+        method: RecoveryMethodReference,
+        objective_fingerprint: str,
+        actor: str,
+        at: datetime,
+    ) -> RecoveryIntention:
+        return self._update(
+            intention_id,
+            version,
+            actor,
+            lambda current: current.change_method(method, objective_fingerprint, actor, at),
+        )
 
-    def bind_active_plan(self, intention_id: RecoveryIntentionId, version: int,
-                         plan_reference: str, actor: str, at: datetime) -> RecoveryIntention:
-        return self._update(intention_id, version, actor,
-                            lambda current: current.bind_active_plan(plan_reference, actor, at))
+    def bind_active_plan(
+        self,
+        intention_id: RecoveryIntentionId,
+        version: int,
+        plan_reference: str,
+        actor: str,
+        at: datetime,
+    ) -> RecoveryIntention:
+        return self._update(
+            intention_id,
+            version,
+            actor,
+            lambda current: current.bind_active_plan(plan_reference, actor, at),
+        )
 
-    def suspend(self, intention_id: RecoveryIntentionId, version: int,
-                actor: str, reason: str, at: datetime) -> RecoveryIntention:
-        return self._update(intention_id, version, actor,
-                            lambda current: current.suspend(actor, reason, at))
+    def suspend(
+        self, intention_id: RecoveryIntentionId, version: int, actor: str, reason: str, at: datetime
+    ) -> RecoveryIntention:
+        return self._update(
+            intention_id, version, actor, lambda current: current.suspend(actor, reason, at)
+        )
 
-    def resume(self, intention_id: RecoveryIntentionId, version: int,
-               actor: str, at: datetime) -> RecoveryIntention:
+    def resume(
+        self, intention_id: RecoveryIntentionId, version: int, actor: str, at: datetime
+    ) -> RecoveryIntention:
         return self._update(intention_id, version, actor, lambda current: current.resume(actor, at))
 
-    def delegate(self, intention_id: RecoveryIntentionId, version: int,
-                 actor: str, child_case_id: str, at: datetime) -> RecoveryIntention:
-        return self._update(intention_id, version, actor,
-                            lambda current: current.delegate(actor, child_case_id, at))
+    def delegate(
+        self,
+        intention_id: RecoveryIntentionId,
+        version: int,
+        actor: str,
+        child_case_id: str,
+        at: datetime,
+    ) -> RecoveryIntention:
+        return self._update(
+            intention_id, version, actor, lambda current: current.delegate(actor, child_case_id, at)
+        )
 
-    def return_from_delegation(self, intention_id: RecoveryIntentionId, version: int,
-                               actor: str, child_case_id: str, result: DelegationReturn,
-                               at: datetime) -> RecoveryIntention:
-        return self._update(intention_id, version, actor,
-                            lambda current: current.return_from_delegation(actor, child_case_id, result, at))
+    def return_from_delegation(
+        self,
+        intention_id: RecoveryIntentionId,
+        version: int,
+        actor: str,
+        child_case_id: str,
+        result: DelegationReturn,
+        at: datetime,
+    ) -> RecoveryIntention:
+        return self._update(
+            intention_id,
+            version,
+            actor,
+            lambda current: current.return_from_delegation(actor, child_case_id, result, at),
+        )
 
-    def complete(self, intention_id: RecoveryIntentionId, version: int,
-                 proof: ObjectiveSatisfactionProof, at: datetime) -> RecoveryIntention:
-        return self._update(intention_id, version, proof.verifier,
-                            lambda current: current.complete(proof, at))
+    def complete(
+        self,
+        intention_id: RecoveryIntentionId,
+        version: int,
+        proof: ObjectiveSatisfactionProof,
+        at: datetime,
+    ) -> RecoveryIntention:
+        return self._update(
+            intention_id, version, proof.verifier, lambda current: current.complete(proof, at)
+        )
 
-    def terminate_after_host_authorization(self, intention_id: RecoveryIntentionId, version: int,
-                                           authorization: HostTerminationAuthorization, reason: str,
-                                           termination: IntentionTerminationReason,
-                                           at: datetime) -> RecoveryIntention:
-        return self._update(intention_id, version, authorization.actor,
-                            lambda current: current.terminate_after_host_authorization(authorization, reason, termination, at))
+    def terminate_after_host_authorization(
+        self,
+        intention_id: RecoveryIntentionId,
+        version: int,
+        authorization: HostTerminationAuthorization,
+        reason: str,
+        termination: IntentionTerminationReason,
+        at: datetime,
+    ) -> RecoveryIntention:
+        return self._update(
+            intention_id,
+            version,
+            authorization.actor,
+            lambda current: current.terminate_after_host_authorization(
+                authorization, reason, termination, at
+            ),
+        )
 
 
 __all__ = [
-    "B4_TRACE", "ContinuationCondition", "ContinuationKind", "DelegationReturn",
-    "HostTerminationAuthorization", "InMemoryRecoveryIntentionRepository",
-    "InMemoryRecoveryIntentionTransitionRecorder", "IntentionAuthorityPolicy",
-    "IntentionStatus", "IntentionTerminationReason", "IntentionTransition",
-    "ObjectiveFingerprint", "ObjectiveSatisfactionProof", "RecoveryIntention",
-    "RecoveryIntentionId", "RecoveryIntentionService", "RecoveryMethodReference",
-    "ReconsiderationTrigger", "TransitionKind",
+    "B4_TRACE",
+    "ContinuationCondition",
+    "ContinuationKind",
+    "DelegationReturn",
+    "HostTerminationAuthorization",
+    "InMemoryRecoveryIntentionRepository",
+    "InMemoryRecoveryIntentionTransitionRecorder",
+    "IntentionAuthorityPolicy",
+    "IntentionStatus",
+    "IntentionTerminationReason",
+    "IntentionTransition",
+    "ObjectiveFingerprint",
+    "ObjectiveSatisfactionProof",
+    "RecoveryIntention",
+    "RecoveryIntentionId",
+    "RecoveryIntentionService",
+    "RecoveryMethodReference",
+    "ReconsiderationTrigger",
+    "TransitionKind",
 ]

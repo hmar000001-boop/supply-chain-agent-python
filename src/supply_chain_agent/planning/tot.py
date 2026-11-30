@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 from time import perf_counter
 from typing import Protocol
 
@@ -22,14 +22,23 @@ from .world_model import build_candidate
 
 
 class ThoughtActionRanker(Protocol):
-    def rank(self, request: PlanningRequest, state, actions: tuple[PlanningAction, ...]) -> tuple[PlanningAction, ...]: ...
+    def rank(
+        self, request: PlanningRequest, state, actions: tuple[PlanningAction, ...]
+    ) -> tuple[PlanningAction, ...]: ...
 
 
 class DeterministicThoughtActionRanker:
     def rank(self, request, state, actions):
-        return tuple(sorted(actions, key=lambda action: (
-            -action.estimated_utility, action.risk_estimate, action.planning_action_id,
-        )))
+        return tuple(
+            sorted(
+                actions,
+                key=lambda action: (
+                    -action.estimated_utility,
+                    action.risk_estimate,
+                    action.planning_action_id,
+                ),
+            )
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,11 +54,15 @@ class ToTParameters:
 class ThoughtSearchPlanner:
     id = PlannerId.TOT_BOUNDED_SEARCH
 
-    def __init__(self, world_model: PlanningWorldModel, ranker: ThoughtActionRanker | None = None,
-                 parameters: ToTParameters = ToTParameters()) -> None:
+    def __init__(
+        self,
+        world_model: PlanningWorldModel,
+        ranker: ThoughtActionRanker | None = None,
+        parameters: ToTParameters | None = None,
+    ) -> None:
         self._world_model = world_model
         self._ranker = ranker or DeterministicThoughtActionRanker()
-        self._parameters = parameters
+        self._parameters = parameters if parameters is not None else ToTParameters()
 
     def plan(self, request: PlanningRequest) -> PlanningResult:
         started = perf_counter()
@@ -64,9 +77,12 @@ class ThoughtSearchPlanner:
 
         while frontier and not stop:
             next_frontier = []
-            frontier.sort(key=lambda state: (
-                -self._path_score(state.action_path), self._path_id(state.action_path),
-            ))
+            frontier.sort(
+                key=lambda state: (
+                    -self._path_score(state.action_path),
+                    self._path_id(state.action_path),
+                )
+            )
             for state in frontier:
                 if self._expired(request, started):
                     stop = True
@@ -81,16 +97,19 @@ class ThoughtSearchPlanner:
                     backtracks += 1
                     continue
                 ranked = self._ranker.rank(request, state, available)
-                if (len(ranked) != len(available)
-                        or {item.planning_action_id for item in ranked}
-                        != {item.planning_action_id for item in available}):
+                if len(ranked) != len(available) or {
+                    item.planning_action_id for item in ranked
+                } != {item.planning_action_id for item in available}:
                     reason = PlannerTerminationReason.INVALID_PROPOSAL
                     stop = True
                     break
                 branch = ranked[: self._parameters.branching_factor]
                 pruned += len(ranked) - len(branch)
                 for action in branch:
-                    if expansions >= request.budget.max_expansions or evaluations >= request.budget.max_evaluations:
+                    if (
+                        expansions >= request.budget.max_expansions
+                        or evaluations >= request.budget.max_evaluations
+                    ):
                         stop = True
                         reason = PlannerTerminationReason.SEARCH_BUDGET_EXHAUSTED
                         break
@@ -102,16 +121,24 @@ class ThoughtSearchPlanner:
                     evaluation = self._world_model.evaluate(request, child)
                     evaluations += 1
                     child_id = self._path_id(child.action_path)
-                    trace.append(PlannerTraceNode(
-                        child_id, self._path_id(state.action_path) if state.depth else "root",
-                        action.planning_action_id, child.depth, evaluation.score, 0,
-                        "RETAINED" if evaluation.feasible else "INFEASIBLE",
-                    ))
+                    trace.append(
+                        PlannerTraceNode(
+                            child_id,
+                            self._path_id(state.action_path) if state.depth else "root",
+                            action.planning_action_id,
+                            child.depth,
+                            evaluation.score,
+                            0,
+                            "RETAINED" if evaluation.feasible else "INFEASIBLE",
+                        )
+                    )
                     if evaluation.feasible:
                         candidate = build_candidate(
-                            request, child,
+                            request,
+                            child,
                             f"ToT-inspired structured successor evaluated at depth {child.depth}.",
-                            self._world_model, evaluation,
+                            self._world_model,
+                            evaluation,
                         )
                         if candidate is not None:
                             candidates[candidate.candidate_id] = candidate
@@ -121,9 +148,12 @@ class ThoughtSearchPlanner:
                         pruned += 1
                 if stop:
                     break
-            next_frontier.sort(key=lambda state: (
-                -self._path_score(state.action_path), self._path_id(state.action_path),
-            ))
+            next_frontier.sort(
+                key=lambda state: (
+                    -self._path_score(state.action_path),
+                    self._path_id(state.action_path),
+                )
+            )
             if len(next_frontier) > self._parameters.beam_width:
                 pruned += len(next_frontier) - self._parameters.beam_width
                 next_frontier = next_frontier[: self._parameters.beam_width]
@@ -131,16 +161,33 @@ class ThoughtSearchPlanner:
 
         if not stop:
             if not candidates:
-                reason = PlannerTerminationReason.NO_FEASIBLE_CANDIDATES if expansions else PlannerTerminationReason.NO_AVAILABLE_ACTIONS
+                reason = (
+                    PlannerTerminationReason.NO_FEASIBLE_CANDIDATES
+                    if expansions
+                    else PlannerTerminationReason.NO_AVAILABLE_ACTIONS
+                )
             elif reached_depth:
                 reason = PlannerTerminationReason.MAX_DEPTH_REACHED
             else:
                 reason = PlannerTerminationReason.COMPLETED
-        ordered = tuple(sorted(candidates.values(), key=lambda item: (-item.evaluation.score, item.candidate_id))[:request.budget.max_candidates])
-        stats = PlanningStatistics(expansions, evaluations, 0, 0, pruned, backtracks, perf_counter() - started)
+        ordered = tuple(
+            sorted(
+                candidates.values(), key=lambda item: (-item.evaluation.score, item.candidate_id)
+            )[: request.budget.max_candidates]
+        )
+        stats = PlanningStatistics(
+            expansions, evaluations, 0, 0, pruned, backtracks, perf_counter() - started
+        )
         return PlanningResult(
-            self.id, ordered, reason, stats,
-            "ToT-inspired bounded search: ranked successors, deterministic simulation, branching limits and beam pruning. It is not a claim of a complete Tree-of-Thought reproduction.",
+            self.id,
+            ordered,
+            reason,
+            stats,
+            (
+                "ToT-inspired bounded search: ranked successors, deterministic simulation, "
+                "branching limits and beam pruning. It is not a claim of a complete "
+                "Tree-of-Thought reproduction."
+            ),
             tuple(trace),
         )
 
@@ -157,5 +204,7 @@ class ThoughtSearchPlanner:
 
     @staticmethod
     def _expired(request: PlanningRequest, started: float) -> bool:
-        return (perf_counter() - started >= request.budget.max_runtime.total_seconds()
-                or datetime.now(timezone.utc) >= request.budget.deadline)
+        return (
+            perf_counter() - started >= request.budget.max_runtime.total_seconds()
+            or datetime.now(UTC) >= request.budget.deadline
+        )

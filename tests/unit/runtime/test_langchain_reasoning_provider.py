@@ -101,7 +101,9 @@ def test_provider_rejects_evidence_keys_not_supplied_by_the_caller() -> None:
     provider = LangChainReasoningProvider(model)  # type: ignore[arg-type]
 
     with pytest.raises(ValueError, match="evidence not supplied"):
-        provider.assess(ReasoningRequest("Assess the shipment.", (EvidenceReference("shipment", "SHIP-104"),)))
+        provider.assess(
+            ReasoningRequest("Assess the shipment.", (EvidenceReference("shipment", "SHIP-104"),))
+        )
 
 
 def test_provider_rejects_findings_without_evidence_citations() -> None:
@@ -109,7 +111,9 @@ def test_provider_rejects_findings_without_evidence_citations() -> None:
     provider = LangChainReasoningProvider(model)  # type: ignore[arg-type]
 
     with pytest.raises(ValueError, match="require at least one supplied evidence citation"):
-        provider.assess(ReasoningRequest("Assess the shipment.", (EvidenceReference("shipment", "SHIP-104"),)))
+        provider.assess(
+            ReasoningRequest("Assess the shipment.", (EvidenceReference("shipment", "SHIP-104"),))
+        )
 
 
 def test_provider_enforces_caller_requested_summary_and_finding_limits() -> None:

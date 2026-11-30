@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from types import MappingProxyType
-from typing import Mapping, TypeVar
+from typing import TypeVar
 
 from .catalog import Product, ProductSubstitution
 from .common import DomainViolation, DomainViolationCode, Quantity
@@ -44,7 +45,7 @@ K = TypeVar("K")
 V = TypeVar("V")
 
 
-def _immutable_map(values: Mapping[K, V], collection_name: str) -> Mapping[K, V]:
+def _immutable_map[K, V](values: Mapping[K, V], collection_name: str) -> Mapping[K, V]:
     copied = dict(values)
     for key, entity in copied.items():
         entity_id = getattr(entity, "id", None)
@@ -195,12 +196,16 @@ class SupplyChainSnapshot:
     def committed_shipment_fulfillment_quantity(
         self, order_id: CustomerOrderId, line_id: OrderLineId
     ) -> Quantity:
-        return self._shipment_quantity(order_id, line_id, {
-            ShipmentStatus.PLANNED,
-            ShipmentStatus.DISPATCHED,
-            ShipmentStatus.IN_TRANSIT,
-            ShipmentStatus.DELAYED,
-        })
+        return self._shipment_quantity(
+            order_id,
+            line_id,
+            {
+                ShipmentStatus.PLANNED,
+                ShipmentStatus.DISPATCHED,
+                ShipmentStatus.IN_TRANSIT,
+                ShipmentStatus.DELAYED,
+            },
+        )
 
     def delivered_shipment_quantity(
         self, order_id: CustomerOrderId, line_id: OrderLineId
@@ -367,7 +372,8 @@ class SupplyChainSnapshot:
 
     def _validate_substitution_windows(self) -> None:
         approved = [
-            rule for rule in self.substitutions.values()
+            rule
+            for rule in self.substitutions.values()
             if rule.status == SubstitutionStatus.APPROVED
         ]
         for index, first in enumerate(approved):

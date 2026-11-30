@@ -32,8 +32,8 @@ from supply_chain_agent.actions.external import (
     ReadSimulationWorldHandler,
 )
 from supply_chain_agent.actions.internal import (
-    ProposeSemanticFactInput,
     ProposeSemanticFactHandler,
+    ProposeSemanticFactInput,
     PutWorkingMemoryHandler,
     PutWorkingMemoryInput,
     ReasoningActionHandler,
@@ -61,11 +61,11 @@ from supply_chain_agent.memory.episodic import (
 )
 from supply_chain_agent.memory.procedural import (
     InMemoryProceduralMemoryRepository,
+    ProceduralMemoryService,
     ProcedureArtifactReference,
     ProcedureKind,
     ProcedureStatus,
     ProcedureVersion,
-    ProceduralMemoryService,
 )
 from supply_chain_agent.memory.retrieval import MemoryRetrievalService
 from supply_chain_agent.memory.semantic import (
@@ -74,7 +74,11 @@ from supply_chain_agent.memory.semantic import (
     SemanticFactQuery,
     SemanticMemoryService,
 )
-from supply_chain_agent.memory.working import InMemoryWorkingMemoryRepository, MemoryText, WorkingMemoryService
+from supply_chain_agent.memory.working import (
+    InMemoryWorkingMemoryRepository,
+    MemoryText,
+    WorkingMemoryService,
+)
 from supply_chain_agent.simulator.commands import ReserveInventory
 from tests.support.scenarios import LINE, LOT, NOW, ORDER, q, world
 
@@ -86,20 +90,29 @@ class ActionBoundaryTests(unittest.TestCase):
         self.registry = ActionRegistry().register(self.handler)
         self.ledger = InMemoryActionExecutionLedger()
         self.dispatcher = ActionDispatcher(
-            self.registry, self.ledger, clock=lambda: NOW + timedelta(days=1),
+            self.registry,
+            self.ledger,
+            clock=lambda: NOW + timedelta(days=1),
         )
         self.principal = ActionPrincipal(
-            "planner-1", frozenset({CapabilityGrant.all(Capability.SUPPLY_CHAIN_SIMULATE)}),
+            "planner-1",
+            frozenset({CapabilityGrant.all(Capability.SUPPLY_CHAIN_SIMULATE)}),
         )
 
     def context(self, key: str | None, principal: ActionPrincipal | None = None) -> ActionContext:
-        return ActionContext("exec-1", "corr-1", principal or self.principal,
-                             NOW + timedelta(minutes=1), key)
+        return ActionContext(
+            "exec-1", "corr-1", principal or self.principal, NOW + timedelta(minutes=1), key
+        )
 
     @staticmethod
     def command(command_id: str = "reserve-command-1") -> ReserveInventory:
         return ReserveInventory(
-            command_id, ReservationId("RES-PLAN-1"), ORDER, LINE, LOT, q("10"),
+            command_id,
+            ReservationId("RES-PLAN-1"),
+            ORDER,
+            LINE,
+            LOT,
+            q("10"),
             NOW + timedelta(minutes=1),
         )
 
@@ -109,12 +122,16 @@ class ActionBoundaryTests(unittest.TestCase):
     def test_successful_simulation_is_idempotent_before_mutable_preconditions(self) -> None:
         request = self.request()
         first = self.dispatcher.dispatch(
-            self.handler.descriptor.id, self.context("idem-1"), request,
+            self.handler.descriptor.id,
+            self.context("idem-1"),
+            request,
         )
         self.assertEqual(ActionStatus.SUCCEEDED, first.status)
         self.assertEqual(1, self.world.current_snapshot.version)
         duplicate = self.dispatcher.dispatch(
-            self.handler.descriptor.id, self.context("idem-1"), request,
+            self.handler.descriptor.id,
+            self.context("idem-1"),
+            request,
         )
         self.assertEqual(ActionStatus.ALREADY_COMPLETED, duplicate.status)
         self.assertEqual(first.receipt.operation_id, duplicate.receipt.operation_id)
@@ -122,11 +139,18 @@ class ActionBoundaryTests(unittest.TestCase):
 
     def test_same_idempotency_key_with_different_input_is_rejected(self) -> None:
         first = self.dispatcher.dispatch(
-            self.handler.descriptor.id, self.context("idem-reuse"), self.request(),
+            self.handler.descriptor.id,
+            self.context("idem-reuse"),
+            self.request(),
         )
         self.assertEqual(ActionStatus.SUCCEEDED, first.status)
         other_command = ReserveInventory(
-            "reserve-command-2", ReservationId("RES-PLAN-2"), ORDER, LINE, LOT, q("5"),
+            "reserve-command-2",
+            ReservationId("RES-PLAN-2"),
+            ORDER,
+            LINE,
+            LOT,
+            q("5"),
             NOW + timedelta(minutes=2),
         )
         other = self.dispatcher.dispatch(
@@ -140,12 +164,16 @@ class ActionBoundaryTests(unittest.TestCase):
 
     def test_precondition_rejection_does_not_claim_idempotency_key(self) -> None:
         stale = self.dispatcher.dispatch(
-            self.handler.descriptor.id, self.context("retry-after-stale"), self.request(9),
+            self.handler.descriptor.id,
+            self.context("retry-after-stale"),
+            self.request(9),
         )
         self.assertEqual(ActionStatus.REJECTED, stale.status)
         self.assertEqual(ActionFailureCode.PRECONDITION_FAILED, stale.failure.code)
         valid = self.dispatcher.dispatch(
-            self.handler.descriptor.id, self.context("retry-after-stale"), self.request(0),
+            self.handler.descriptor.id,
+            self.context("retry-after-stale"),
+            self.request(0),
         )
         self.assertEqual(ActionStatus.SUCCEEDED, valid.status)
         self.assertEqual(1, self.world.current_snapshot.version)
@@ -160,7 +188,9 @@ class ActionBoundaryTests(unittest.TestCase):
         self.assertEqual(ActionStatus.REJECTED, denied.status)
         self.assertEqual(ActionFailureCode.AUTHORIZATION_DENIED, denied.failure.code)
         allowed = self.dispatcher.dispatch(
-            self.handler.descriptor.id, self.context("auth-first"), request,
+            self.handler.descriptor.id,
+            self.context("auth-first"),
+            request,
         )
         self.assertEqual(ActionStatus.SUCCEEDED, allowed.status)
         self.assertEqual(1, self.world.current_snapshot.version)
@@ -169,10 +199,13 @@ class ActionBoundaryTests(unittest.TestCase):
         read_handler = ReadSimulationWorldHandler(self.world)
         registry = ActionRegistry().register(read_handler)
         dispatcher = ActionDispatcher(registry, InMemoryActionExecutionLedger())
-        principal = ActionPrincipal("observer", frozenset({CapabilityGrant.all(Capability.SUPPLY_CHAIN_READ)}))
+        principal = ActionPrincipal(
+            "observer", frozenset({CapabilityGrant.all(Capability.SUPPLY_CHAIN_READ)})
+        )
         result = dispatcher.dispatch(
             read_handler.descriptor.id,
-            ActionContext("exec", "corr", principal, NOW, None), None,
+            ActionContext("exec", "corr", principal, NOW, None),
+            None,
         )
         self.assertEqual(ActionStatus.SUCCEEDED, result.status)
         self.assertEqual(0, result.value.source_version)
@@ -186,12 +219,28 @@ class ActionBoundaryTests(unittest.TestCase):
         handler = PutWorkingMemoryHandler(memory_service)
         registry = ActionRegistry().register(handler)
         dispatcher = ActionDispatcher(registry, InMemoryActionExecutionLedger())
-        principal = ActionPrincipal("memory-writer", frozenset({CapabilityGrant.scoped(
-            Capability.MEMORY_UPDATE_WORKING, {ResourceReference("memory-scope", scope.value)},
-        )}))
-        context = ActionContext("exec", "corr", principal, NOW + timedelta(minutes=1), "memory-write-1")
-        value = PutWorkingMemoryInput(opened.id, 0, scope.value, "supplier.capacity",
-                                      MemoryText("80 each"), (EvidenceReference("snapshot", "v0"),))
+        principal = ActionPrincipal(
+            "memory-writer",
+            frozenset(
+                {
+                    CapabilityGrant.scoped(
+                        Capability.MEMORY_UPDATE_WORKING,
+                        {ResourceReference("memory-scope", scope.value)},
+                    )
+                }
+            ),
+        )
+        context = ActionContext(
+            "exec", "corr", principal, NOW + timedelta(minutes=1), "memory-write-1"
+        )
+        value = PutWorkingMemoryInput(
+            opened.id,
+            0,
+            scope.value,
+            "supplier.capacity",
+            MemoryText("80 each"),
+            (EvidenceReference("snapshot", "v0"),),
+        )
         result = dispatcher.dispatch(handler.descriptor.id, context, value)
         self.assertEqual(ActionStatus.SUCCEEDED, result.status)
         self.assertEqual(1, result.value.version)
@@ -206,9 +255,13 @@ class ActionBoundaryTests(unittest.TestCase):
 
         class UncertainMutationHandler:
             descriptor = ActionDescriptor(
-                ActionId("test.uncertain-mutation"), "Uncertain mutation", "Test only.",
-                ActionCategory.INTERNAL, ActionEffect.INTERNAL_WRITE,
-                Capability.MEMORY_UPDATE_WORKING, True,
+                ActionId("test.uncertain-mutation"),
+                "Uncertain mutation",
+                "Test only.",
+                ActionCategory.INTERNAL,
+                ActionEffect.INTERNAL_WRITE,
+                Capability.MEMORY_UPDATE_WORKING,
+                True,
             )
             input_type = MutationRequest
             output_type = str
@@ -232,7 +285,9 @@ class ActionBoundaryTests(unittest.TestCase):
         handler = UncertainMutationHandler()
         registry = ActionRegistry().register(handler)
         dispatcher = ActionDispatcher(registry, InMemoryActionExecutionLedger())
-        principal = ActionPrincipal("writer", frozenset({CapabilityGrant.all(Capability.MEMORY_UPDATE_WORKING)}))
+        principal = ActionPrincipal(
+            "writer", frozenset({CapabilityGrant.all(Capability.MEMORY_UPDATE_WORKING)})
+        )
         context = ActionContext("exec", "corr", principal, NOW, "unknown-outcome-key")
         first = dispatcher.dispatch(handler.descriptor.id, context, MutationRequest("scope-1"))
         second = dispatcher.dispatch(handler.descriptor.id, context, MutationRequest("scope-1"))
@@ -248,16 +303,30 @@ class ActionBoundaryTests(unittest.TestCase):
         handler = RecordEpisodeHandler(service, scope)
         registry = ActionRegistry().register(handler)
         dispatcher = ActionDispatcher(registry, InMemoryActionExecutionLedger())
-        principal = ActionPrincipal("learner", frozenset({CapabilityGrant.all(Capability.MEMORY_RECORD_EPISODE)}))
+        principal = ActionPrincipal(
+            "learner", frozenset({CapabilityGrant.all(Capability.MEMORY_RECORD_EPISODE)})
+        )
         now = NOW + timedelta(minutes=10)
         context = ActionContext("exec", "corr", principal, now, "episode-idem-1")
         source = EvidenceReference("simulator-snapshot", "snapshot-v1")
         value = RecordEpisodeInput(
-            scope, "Recovery episode", "Inventory was reserved in the simulator.",
-            EpisodeOutcome.SUCCESS, NOW, NOW + timedelta(minutes=5),
+            scope,
+            "Recovery episode",
+            "Inventory was reserved in the simulator.",
+            EpisodeOutcome.SUCCESS,
+            NOW,
+            NOW + timedelta(minutes=5),
             (EntityReference("customer-order", "SO-100"),),
-            (EpisodeEvent("RESERVED", "Ten units reserved.", NOW + timedelta(minutes=4), (source,)),),
-            (source,), ProvenanceSource.SIMULATOR, "snapshot-v1", NOW + timedelta(minutes=4), "1",
+            (
+                EpisodeEvent(
+                    "RESERVED", "Ten units reserved.", NOW + timedelta(minutes=4), (source,)
+                ),
+            ),
+            (source,),
+            ProvenanceSource.SIMULATOR,
+            "snapshot-v1",
+            NOW + timedelta(minutes=4),
+            "1",
         )
         first = dispatcher.dispatch(handler.descriptor.id, context, value)
         duplicate = dispatcher.dispatch(handler.descriptor.id, context, value)
@@ -274,38 +343,64 @@ class ActionBoundaryTests(unittest.TestCase):
         semantic_dispatcher = ActionDispatcher(semantic_registry, InMemoryActionExecutionLedger())
         provenance = Provenance(ProvenanceSource.MODEL_DERIVED, "model-1", NOW, NOW)
         fact = SemanticFact.proposed(
-            scope, EntityReference("supplier", "SUP-1"), "estimated_lead_time_days",
-            "5", NOW, None, provenance,
+            scope,
+            EntityReference("supplier", "SUP-1"),
+            "estimated_lead_time_days",
+            "5",
+            NOW,
+            None,
+            provenance,
         )
         semantic_principal = ActionPrincipal(
-            "agent", frozenset({CapabilityGrant.all(Capability.MEMORY_PROPOSE_SEMANTIC_FACT)}),
+            "agent",
+            frozenset({CapabilityGrant.all(Capability.MEMORY_PROPOSE_SEMANTIC_FACT)}),
         )
         semantic_result = semantic_dispatcher.dispatch(
             semantic_handler.descriptor.id,
-            ActionContext("exec", "corr", semantic_principal, NOW + timedelta(minutes=1), "fact-proposal"),
+            ActionContext(
+                "exec", "corr", semantic_principal, NOW + timedelta(minutes=1), "fact-proposal"
+            ),
             ProposeSemanticFactInput(fact),
         )
         self.assertEqual(ActionStatus.SUCCEEDED, semantic_result.status)
         self.assertEqual("PROPOSED", semantic_result.value.status.value)
-        self.assertEqual((), semantic_service.retrieve_current(SemanticFactQuery(
-            scope, fact.entity, fact.predicate, NOW, NOW + timedelta(minutes=2),
-        )))
+        self.assertEqual(
+            (),
+            semantic_service.retrieve_current(
+                SemanticFactQuery(
+                    scope,
+                    fact.entity,
+                    fact.predicate,
+                    NOW,
+                    NOW + timedelta(minutes=2),
+                )
+            ),
+        )
 
         procedural_service = ProceduralMemoryService(InMemoryProceduralMemoryRepository())
         procedure = ProcedureVersion.draft(
-            scope, "supplier-recovery", 1, ProcedureKind.RUNBOOK, "Recovery steps",
+            scope,
+            "supplier-recovery",
+            1,
+            ProcedureKind.RUNBOOK,
+            "Recovery steps",
             ProcedureArtifactReference("https://example.test/runbooks/recovery.md", "b" * 64),
-            provenance, NOW, "agent",
+            provenance,
+            NOW,
+            "agent",
         )
         procedure_handler = StageProcedureHandler(procedural_service, scope)
         procedure_registry = ActionRegistry().register(procedure_handler)
         procedure_dispatcher = ActionDispatcher(procedure_registry, InMemoryActionExecutionLedger())
         procedure_principal = ActionPrincipal(
-            "agent", frozenset({CapabilityGrant.all(Capability.MEMORY_STAGE_PROCEDURE)}),
+            "agent",
+            frozenset({CapabilityGrant.all(Capability.MEMORY_STAGE_PROCEDURE)}),
         )
         staged = procedure_dispatcher.dispatch(
             procedure_handler.descriptor.id,
-            ActionContext("exec", "corr", procedure_principal, NOW + timedelta(minutes=1), "procedure-stage"),
+            ActionContext(
+                "exec", "corr", procedure_principal, NOW + timedelta(minutes=1), "procedure-stage"
+            ),
             StageProcedureInput(procedure),
         )
         self.assertEqual(ActionStatus.SUCCEEDED, staged.status)
@@ -323,10 +418,19 @@ class ActionBoundaryTests(unittest.TestCase):
         semantic = SemanticMemoryService(semantic_repository)
         procedural = ProceduralMemoryService(procedural_repository)
         retrieval = MemoryRetrievalService(
-            working_repository, episodic_repository, semantic_repository, procedural_repository,
+            working_repository,
+            episodic_repository,
+            semantic_repository,
+            procedural_repository,
         )
         registry = register_memory_actions(
-            ActionRegistry(), working, retrieval, episodic, semantic, procedural, scope,
+            ActionRegistry(),
+            working,
+            retrieval,
+            episodic,
+            semantic,
+            procedural,
+            scope,
         )
         identifiers = {descriptor.id.value for descriptor in registry.descriptors()}
         self.assertIn("memory.working.put", identifiers)
@@ -343,16 +447,20 @@ class ActionBoundaryTests(unittest.TestCase):
 
         class Provider:
             def assess(self, request):
-                return ReasoningAssessment("Supplier is delayed.", ("Capacity is constrained.",),
-                                           (fabricated,), 0.7)
+                return ReasoningAssessment(
+                    "Supplier is delayed.", ("Capacity is constrained.",), (fabricated,), 0.7
+                )
 
         handler = ReasoningActionHandler(Provider())
         registry = ActionRegistry().register(handler)
         dispatcher = ActionDispatcher(registry, InMemoryActionExecutionLedger())
-        principal = ActionPrincipal("reasoner", frozenset({CapabilityGrant.all(Capability.REASONING_INVOKE)}))
+        principal = ActionPrincipal(
+            "reasoner", frozenset({CapabilityGrant.all(Capability.REASONING_INVOKE)})
+        )
         context = ActionContext("exec", "corr", principal, NOW)
-        result = dispatcher.dispatch(handler.descriptor.id, context,
-                                     ReasoningRequest("Assess supplier risk", (supplied,)))
+        result = dispatcher.dispatch(
+            handler.descriptor.id, context, ReasoningRequest("Assess supplier risk", (supplied,))
+        )
         self.assertEqual(ActionStatus.FAILED, result.status)
         self.assertEqual(ActionFailureCode.INVALID_INPUT, result.failure.code)
 

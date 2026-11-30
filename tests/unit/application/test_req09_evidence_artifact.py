@@ -19,7 +19,11 @@ def _result(*, episode_is_trusted: bool = False) -> Req09DemoResult:
         observation_disposition="OBJECTIVE_SATISFIED",
         episode_id="episode-req09",
         episode_status="RECORDED",
-        graph_events=("approval-requested", "UNKNOWN_OUTCOME", "outcome-episode-recorded-unverified"),
+        graph_events=(
+            "approval-requested",
+            "UNKNOWN_OUTCOME",
+            "outcome-episode-recorded-unverified",
+        ),
         action_id="supply-chain.simulate.command",
         idempotency_key="req09-idempotency-key",
         operation_id="operation-req09",
@@ -52,7 +56,9 @@ def test_req09_evidence_writer_persists_provenance_and_nonproduction_limits(tmp_
     assert document["result"]["dispatch_attempts"] == 1
 
 
-def test_req09_evidence_writer_rejects_self_verified_episode_and_unpinned_revision(tmp_path) -> None:
+def test_req09_evidence_writer_rejects_self_verified_episode_and_unpinned_revision(
+    tmp_path,
+) -> None:
     with pytest.raises(ValueError, match="must not promote"):
         write_req09_evidence(
             _result(episode_is_trusted=True), tmp_path / "req09.json", source_revision="abc"

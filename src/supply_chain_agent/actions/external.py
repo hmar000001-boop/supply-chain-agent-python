@@ -33,7 +33,9 @@ class SimulationWorldVersionConflict(RuntimeError):
 class InMemorySimulationWorld:
     """Thread-safe simulated world; it does not represent a live ERP/WMS or carrier system."""
 
-    def __init__(self, initial: SupplyChainSnapshot, simulator: SupplyChainSimulator | None = None) -> None:
+    def __init__(
+        self, initial: SupplyChainSnapshot, simulator: SupplyChainSimulator | None = None
+    ) -> None:
         self._snapshot = initial
         self._simulator = simulator or SupplyChainSimulator()
         self._lock = RLock()
@@ -64,9 +66,12 @@ class SnapshotObservation:
 
 class ReadSimulationWorldHandler:
     descriptor = ActionDescriptor(
-        ActionId("supply-chain.observe.snapshot"), "Observe simulated supply chain",
+        ActionId("supply-chain.observe.snapshot"),
+        "Observe simulated supply chain",
         "Read the current immutable simulation snapshot and attach simulator provenance.",
-        ActionCategory.PERCEPTION, ActionEffect.READ_ONLY, Capability.SUPPLY_CHAIN_READ,
+        ActionCategory.PERCEPTION,
+        ActionEffect.READ_ONLY,
+        Capability.SUPPLY_CHAIN_READ,
     )
     input_type = type(None)
     output_type = SnapshotObservation
@@ -83,8 +88,13 @@ class ReadSimulationWorldHandler:
     def execute(self, context: ActionContext, value: None) -> SnapshotObservation:
         snapshot = self._world.current_snapshot
         evidence = EvidenceReference("simulator-snapshot", f"snapshot-v{snapshot.version}:world")
-        provenance = Provenance(ProvenanceSource.SIMULATOR, evidence.evidence_id,
-                                context.now, context.now, str(snapshot.version))
+        provenance = Provenance(
+            ProvenanceSource.SIMULATOR,
+            evidence.evidence_id,
+            context.now,
+            context.now,
+            str(snapshot.version),
+        )
         return SnapshotObservation(snapshot, snapshot.version, evidence, provenance)
 
     def fingerprint(self, value: None) -> str:
@@ -106,10 +116,16 @@ class ApplySimulationCommandInput:
 
 class ApplySimulationCommandHandler:
     descriptor = ActionDescriptor(
-        ActionId("supply-chain.simulate.command"), "Apply simulated supply-chain command",
-        "Apply one validated command to the deterministic simulated world; no real external effect occurs.",
-        ActionCategory.GROUNDING, ActionEffect.DOMAIN_WRITE,
-        Capability.SUPPLY_CHAIN_SIMULATE, True,
+        ActionId("supply-chain.simulate.command"),
+        "Apply simulated supply-chain command",
+        (
+            "Apply one validated command to the deterministic simulated world; "
+            "no real external effect occurs."
+        ),
+        ActionCategory.GROUNDING,
+        ActionEffect.DOMAIN_WRITE,
+        Capability.SUPPLY_CHAIN_SIMULATE,
+        True,
     )
     input_type = ApplySimulationCommandInput
     output_type = SimulationResult
@@ -121,10 +137,14 @@ class ApplySimulationCommandHandler:
         refs = {ResourceReference("world", "supply-chain")}
         command = value.command
         for field_name, resource_type in (
-            ("supplier_id", "supplier"), ("product_id", "product"),
-            ("lot_id", "inventory-lot"), ("shipment_id", "shipment"),
-            ("reservation_id", "reservation"), ("order_id", "customer-order"),
-            ("route_id", "route"), ("new_route_id", "route"),
+            ("supplier_id", "supplier"),
+            ("product_id", "product"),
+            ("lot_id", "inventory-lot"),
+            ("shipment_id", "shipment"),
+            ("reservation_id", "reservation"),
+            ("order_id", "customer-order"),
+            ("route_id", "route"),
+            ("new_route_id", "route"),
         ):
             raw = getattr(command, field_name, None)
             if raw is not None:
@@ -133,19 +153,27 @@ class ApplySimulationCommandHandler:
         if purchase_order is not None:
             refs.add(ResourceReference("supplier", str(purchase_order.supplier_id)))
             refs.add(ResourceReference("purchase-order", str(purchase_order.id)))
-            refs.update(ResourceReference("product", str(line.product_id)) for line in purchase_order.lines)
+            refs.update(
+                ResourceReference("product", str(line.product_id)) for line in purchase_order.lines
+            )
         disruption = getattr(command, "disruption", None)
         if disruption is not None:
             refs.add(ResourceReference("disruption", str(disruption.id)))
         return frozenset(refs)
 
-    def precondition(self, context: ActionContext, value: ApplySimulationCommandInput) -> PreconditionCheck:
+    def precondition(
+        self, context: ActionContext, value: ApplySimulationCommandInput
+    ) -> PreconditionCheck:
         current = self._world.current_snapshot
         if value.expected_world_version != current.version:
-            return PreconditionCheck.reject("STALE_WORLD_VERSION", "simulation world version changed")
+            return PreconditionCheck.reject(
+                "STALE_WORLD_VERSION", "simulation world version changed"
+            )
         return PreconditionCheck.pass_()
 
-    def execute(self, context: ActionContext, value: ApplySimulationCommandInput) -> SimulationResult:
+    def execute(
+        self, context: ActionContext, value: ApplySimulationCommandInput
+    ) -> SimulationResult:
         try:
             return self._world.apply(value.expected_world_version, value.command)
         except SimulationWorldVersionConflict as exc:
@@ -157,4 +185,7 @@ class ApplySimulationCommandHandler:
         return canonical_fingerprint(value)
 
     def result_reference(self, output: SimulationResult) -> str:
-        return f"simulation:v{output.previous_version}->v{output.new_version}:command={output.command_id}"
+        return (
+            f"simulation:v{output.previous_version}->v{output.new_version}:"
+            f"command={output.command_id}"
+        )

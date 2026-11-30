@@ -80,7 +80,9 @@ class MemoryTextList:
         object.__setattr__(self, "values", tuple(self.values))
 
 
-MemoryValue = MemoryText | MemoryDecimal | MemoryFlag | MemoryTimestamp | MemoryEntityLink | MemoryTextList
+MemoryValue = (
+    MemoryText | MemoryDecimal | MemoryFlag | MemoryTimestamp | MemoryEntityLink | MemoryTextList
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,7 +92,17 @@ class WorkingMemoryEntry:
     updated_at: datetime
 
     def __post_init__(self) -> None:
-        if not isinstance(self.value, (MemoryText, MemoryDecimal, MemoryFlag, MemoryTimestamp, MemoryEntityLink, MemoryTextList)):
+        if not isinstance(
+            self.value,
+            (
+                MemoryText,
+                MemoryDecimal,
+                MemoryFlag,
+                MemoryTimestamp,
+                MemoryEntityLink,
+                MemoryTextList,
+            ),
+        ):
             raise TypeError("working-memory entries require a supported typed MemoryValue")
         require_aware(self.updated_at, "updated_at")
         if any(not isinstance(item, EvidenceReference) for item in self.evidence):
@@ -125,8 +137,12 @@ class Hypothesis:
         require_aware(self.updated_at, "updated_at")
         if self.updated_at < self.created_at:
             raise ValueError("updated_at precedes created_at")
-        object.__setattr__(self, "supporting_evidence", unique_preserving_order(self.supporting_evidence))
-        object.__setattr__(self, "contradicting_evidence", unique_preserving_order(self.contradicting_evidence))
+        object.__setattr__(
+            self, "supporting_evidence", unique_preserving_order(self.supporting_evidence)
+        )
+        object.__setattr__(
+            self, "contradicting_evidence", unique_preserving_order(self.contradicting_evidence)
+        )
         if self.status == HypothesisStatus.SUPPORTED and not self.supporting_evidence:
             raise ValueError("a supported hypothesis requires supporting evidence")
         if self.status == HypothesisStatus.REFUTED and not self.contradicting_evidence:
@@ -140,22 +156,46 @@ class Hypothesis:
         require_aware(at, "at")
         if at < self.updated_at:
             raise ValueError("hypothesis updates cannot move backwards in time")
-        return Hypothesis(self.id, self.statement, HypothesisStatus.SUPPORTED, self.confidence,
-                          tuple(evidence), self.contradicting_evidence, self.created_at, at)
+        return Hypothesis(
+            self.id,
+            self.statement,
+            HypothesisStatus.SUPPORTED,
+            self.confidence,
+            tuple(evidence),
+            self.contradicting_evidence,
+            self.created_at,
+            at,
+        )
 
     def refute(self, evidence: Sequence[EvidenceReference], at: datetime) -> Hypothesis:
         require_aware(at, "at")
         if at < self.updated_at:
             raise ValueError("hypothesis updates cannot move backwards in time")
-        return Hypothesis(self.id, self.statement, HypothesisStatus.REFUTED, self.confidence,
-                          self.supporting_evidence, tuple(evidence), self.created_at, at)
+        return Hypothesis(
+            self.id,
+            self.statement,
+            HypothesisStatus.REFUTED,
+            self.confidence,
+            self.supporting_evidence,
+            tuple(evidence),
+            self.created_at,
+            at,
+        )
 
     def withdraw(self, at: datetime) -> Hypothesis:
         require_aware(at, "at")
         if at < self.updated_at:
             raise ValueError("hypothesis updates cannot move backwards in time")
-        return Hypothesis(self.id, self.statement, HypothesisStatus.WITHDRAWN, self.confidence,
-                          self.supporting_evidence, self.contradicting_evidence, self.created_at, at)
+        return Hypothesis(
+            self.id,
+            self.statement,
+            HypothesisStatus.WITHDRAWN,
+            self.confidence,
+            self.supporting_evidence,
+            self.contradicting_evidence,
+            self.created_at,
+            at,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -268,10 +308,16 @@ class WorkingMemoryService:
         at: datetime,
     ) -> WorkingMemorySnapshot:
         key = require_text(key, "working-memory key")
-        return self._update(memory_id, expected_version, at, lambda current: {
-            **current.values,
-            key: WorkingMemoryEntry(value, tuple(evidence), at),
-        }, lambda current: current.hypotheses)
+        return self._update(
+            memory_id,
+            expected_version,
+            at,
+            lambda current: {
+                **current.values,
+                key: WorkingMemoryEntry(value, tuple(evidence), at),
+            },
+            lambda current: current.hypotheses,
+        )
 
     def remove(
         self, memory_id: str, expected_version: int, key: str, at: datetime
@@ -283,7 +329,9 @@ class WorkingMemoryService:
             result.pop(key, None)
             return result
 
-        return self._update(memory_id, expected_version, at, values, lambda current: current.hypotheses)
+        return self._update(
+            memory_id, expected_version, at, values, lambda current: current.hypotheses
+        )
 
     def put_hypothesis(
         self, memory_id: str, expected_version: int, hypothesis: Hypothesis, at: datetime
@@ -296,7 +344,9 @@ class WorkingMemoryService:
             result[hypothesis.id] = hypothesis
             return result
 
-        return self._update(memory_id, expected_version, at, lambda current: current.values, hypotheses)
+        return self._update(
+            memory_id, expected_version, at, lambda current: current.values, hypotheses
+        )
 
     def _update(self, memory_id, expected_version, at, values_fn, hypotheses_fn):
         require_aware(at, "at")
@@ -318,8 +368,15 @@ class WorkingMemoryService:
             evidence.extend(hypothesis.supporting_evidence)
             evidence.extend(hypothesis.contradicting_evidence)
         updated = WorkingMemorySnapshot(
-            current.id, current.scope_id, current.version + 1, current.created_at, at,
-            current.expires_at, values, hypotheses, unique_preserving_order(evidence),
+            current.id,
+            current.scope_id,
+            current.version + 1,
+            current.created_at,
+            at,
+            current.expires_at,
+            values,
+            hypotheses,
+            unique_preserving_order(evidence),
         )
         self._repository.compare_and_set(updated, expected_version)
         return updated

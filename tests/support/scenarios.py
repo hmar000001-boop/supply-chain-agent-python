@@ -88,11 +88,7 @@ def world(
         SUPPLIER,
         "Northstar Components",
         SupplierStatus.ACTIVE,
-        {
-            PRODUCT: SupplierProductCapability(
-                PRODUCT, q("100"), timedelta(days=2), True
-            )
-        },
+        {PRODUCT: SupplierProductCapability(PRODUCT, q("100"), timedelta(days=2), True)},
     )
     location = InventoryLocation(LOCATION, "MTL-01", "Quebec", True)
     lot = InventoryLot(
@@ -126,16 +122,10 @@ def world(
         NOW - timedelta(days=1),
         NOW + timedelta(days=3),
         PurchaseOrderStatus.CONFIRMED,
-        (
-            PurchaseOrderLine(
-                PRODUCT, q("30"), q("0"), Money.of("12.50", "CAD")
-            ),
-        ),
+        (PurchaseOrderLine(PRODUCT, q("30"), q("0"), Money.of("12.50", "CAD")),),
     )
     route = Route(ROUTE, "Montreal", "Toronto", timedelta(days=3), True)
-    alternative_route = Route(
-        ALTERNATIVE_ROUTE, "Montreal", "Ottawa", timedelta(days=2), True
-    )
+    alternative_route = Route(ALTERNATIVE_ROUTE, "Montreal", "Ottawa", timedelta(days=2), True)
     carrier = Carrier(CARRIER, "Reliable Freight", frozenset({ROUTE, ALTERNATIVE_ROUTE}), True)
     shipment = Shipment(
         SHIPMENT,

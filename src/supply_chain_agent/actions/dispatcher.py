@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from dataclasses import fields, is_dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 from decimal import Decimal
 from enum import Enum
 from threading import RLock
-from typing import Any, Callable
+from typing import Any
 from uuid import uuid4
 
 from .contracts import (
     ActionContext,
     ActionDescriptor,
+    ActionEffect,
     ActionExecutionError,
     ActionFailure,
     ActionFailureCode,
@@ -24,7 +26,6 @@ from .contracts import (
     ActionReceipt,
     ActionResult,
     ActionStatus,
-    ActionEffect,
     LedgerEntry,
     LedgerInspection,
     LedgerState,
@@ -50,18 +51,30 @@ class InMemoryActionExecutionLedger:
                 return None
             return LedgerInspection(entry.state.value, entry)
 
-    def claim(self, key: ActionLedgerKey, fingerprint: str, started_at: datetime) -> LedgerInspection:
+    def claim(
+        self, key: ActionLedgerKey, fingerprint: str, started_at: datetime
+    ) -> LedgerInspection:
         with self._lock:
             current = self._entries.get(key)
             if current is None:
-                entry = LedgerEntry(fingerprint, str(uuid4()), LedgerState.IN_PROGRESS, started_at=started_at)
+                entry = LedgerEntry(
+                    fingerprint, str(uuid4()), LedgerState.IN_PROGRESS, started_at=started_at
+                )
                 self._entries[key] = entry
                 return LedgerInspection("ACQUIRED", entry)
             if current.fingerprint != fingerprint:
                 return LedgerInspection("KEY_REUSED", current)
-            if current.state == LedgerState.FAILED and current.failure and current.failure.retryable:
-                entry = LedgerEntry(fingerprint, current.operation_id, LedgerState.IN_PROGRESS,
-                                    started_at=started_at)
+            if (
+                current.state == LedgerState.FAILED
+                and current.failure
+                and current.failure.retryable
+            ):
+                entry = LedgerEntry(
+                    fingerprint,
+                    current.operation_id,
+                    LedgerState.IN_PROGRESS,
+                    started_at=started_at,
+                )
                 self._entries[key] = entry
                 return LedgerInspection("ACQUIRED", entry)
             return LedgerInspection(current.state.value, current)
@@ -70,8 +83,11 @@ class InMemoryActionExecutionLedger:
         with self._lock:
             current = self._require_in_progress(key)
             self._entries[key] = LedgerEntry(
-                current.fingerprint, current.operation_id, LedgerState.COMPLETED,
-                receipt=receipt, started_at=current.started_at,
+                current.fingerprint,
+                current.operation_id,
+                LedgerState.COMPLETED,
+                receipt=receipt,
+                started_at=current.started_at,
             )
 
     def fail(self, key: ActionLedgerKey, failure: ActionFailure) -> None:
@@ -79,8 +95,11 @@ class InMemoryActionExecutionLedger:
             current = self._require_in_progress(key)
             state = LedgerState.UNKNOWN_OUTCOME if failure.outcome_unknown else LedgerState.FAILED
             self._entries[key] = LedgerEntry(
-                current.fingerprint, current.operation_id, state,
-                failure=failure, started_at=current.started_at,
+                current.fingerprint,
+                current.operation_id,
+                state,
+                failure=failure,
+                started_at=current.started_at,
             )
 
     def _require_in_progress(self, key: ActionLedgerKey) -> LedgerEntry:
@@ -97,7 +116,11 @@ class ActionRegistry:
 
     def register(self, handler: ActionHandler[Any, Any]) -> ActionRegistry:
         descriptor = handler.descriptor
-        if not callable(handler.execute) or not callable(handler.resources) or not callable(handler.precondition):
+        if (
+            not callable(handler.execute)
+            or not callable(handler.resources)
+            or not callable(handler.precondition)
+        ):
             raise TypeError("action handler does not implement the required contract")
         with self._lock:
             if descriptor.id in self._handlers:
@@ -117,8 +140,12 @@ class ActionRegistry:
 
     def descriptors(self) -> tuple[ActionDescriptor, ...]:
         with self._lock:
-            return tuple(sorted((handler.descriptor for handler in self._handlers.values()),
-                                key=lambda item: item.id.value))
+            return tuple(
+                sorted(
+                    (handler.descriptor for handler in self._handlers.values()),
+                    key=lambda item: item.id.value,
+                )
+            )
 
 
 class ActionDispatcher:
@@ -130,15 +157,21 @@ class ActionDispatcher:
     ) -> None:
         self._registry = registry
         self._ledger = ledger
-        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._clock = clock or (lambda: datetime.now(UTC))
 
-    def dispatch(self, action_id: ActionId, context: ActionContext, value: Any) -> ActionResult[Any]:
+    def dispatch(
+        self, action_id: ActionId, context: ActionContext, value: Any
+    ) -> ActionResult[Any]:
         handler = self._registry.find(action_id)
         if handler is None:
-            return self._failed(ActionFailureCode.UNKNOWN_ACTION, f"unknown action: {action_id.value}")
+            return self._failed(
+                ActionFailureCode.UNKNOWN_ACTION, f"unknown action: {action_id.value}"
+            )
         if type(value) is not handler.input_type:
-            return self._failed(ActionFailureCode.INPUT_TYPE_MISMATCH,
-                                f"input type does not match action {action_id.value}")
+            return self._failed(
+                ActionFailureCode.INPUT_TYPE_MISMATCH,
+                f"input type does not match action {action_id.value}",
+            )
         descriptor = handler.descriptor
         try:
             resources = frozenset(handler.resources(value))
@@ -147,23 +180,33 @@ class ActionDispatcher:
 
         # Authorization deliberately precedes idempotency inspection and all preconditions.
         if not context.principal.is_authorized(descriptor.required_capability, resources):
-            return self._rejected(ActionFailureCode.AUTHORIZATION_DENIED,
-                                  "principal lacks capability for requested resource scope")
+            return self._rejected(
+                ActionFailureCode.AUTHORIZATION_DENIED,
+                "principal lacks capability for requested resource scope",
+            )
 
         ledger_key: ActionLedgerKey | None = None
         fingerprint: str | None = None
         if descriptor.idempotency_required:
             if context.idempotency_key is None:
-                return self._rejected(ActionFailureCode.MISSING_IDEMPOTENCY_KEY,
-                                      "state-changing action requires an idempotency key")
-            ledger_key = ActionLedgerKey(context.principal.principal_id, descriptor.id,
-                                         context.idempotency_key)
+                return self._rejected(
+                    ActionFailureCode.MISSING_IDEMPOTENCY_KEY,
+                    "state-changing action requires an idempotency key",
+                )
+            ledger_key = ActionLedgerKey(
+                context.principal.principal_id, descriptor.id, context.idempotency_key
+            )
             try:
                 fingerprint = handler.fingerprint(value)
                 previous = self._ledger.inspect(ledger_key, fingerprint)
             except Exception as exc:
-                return self._failed(ActionFailureCode.PERMANENT_FAILURE,
-                                    f"idempotency ledger inspection failed; action not executed: {_safe_message(exc)}")
+                return self._failed(
+                    ActionFailureCode.PERMANENT_FAILURE,
+                    (
+                        f"idempotency ledger inspection failed; action not executed: "
+                        f"{_safe_message(exc)}"
+                    ),
+                )
             if previous is not None:
                 mapped = self._map_inspection(previous)
                 if mapped is not None:
@@ -180,8 +223,9 @@ class ActionDispatcher:
         except Exception as exc:
             return self._rejected(ActionFailureCode.PRECONDITION_FAILED, _safe_message(exc))
         if not precondition.allowed:
-            return self._rejected(ActionFailureCode.PRECONDITION_FAILED,
-                                  f"{precondition.code}: {precondition.reason}")
+            return self._rejected(
+                ActionFailureCode.PRECONDITION_FAILED, f"{precondition.code}: {precondition.reason}"
+            )
 
         operation_id = str(uuid4())
         started_at = self._clock()
@@ -192,35 +236,49 @@ class ActionDispatcher:
                 mapped = self._map_inspection(claim)
                 if mapped is not None:
                     return mapped
-                return self._failed(ActionFailureCode.OPERATION_IN_PROGRESS,
-                                    "action operation is not available for execution")
+                return self._failed(
+                    ActionFailureCode.OPERATION_IN_PROGRESS,
+                    "action operation is not available for execution",
+                )
             assert claim.entry is not None
             operation_id = claim.entry.operation_id
 
         try:
             output = handler.execute(context, value)
             if type(output) is not handler.output_type:
-                raise ActionExecutionError(ActionFailureCode.OUTPUT_TYPE_MISMATCH,
-                                           "action handler returned an unexpected output type")
+                raise ActionExecutionError(
+                    ActionFailureCode.OUTPUT_TYPE_MISMATCH,
+                    "action handler returned an unexpected output type",
+                )
             completed_at = self._clock()
             if completed_at < started_at:
                 completed_at = started_at
             receipt = ActionReceipt(
-                descriptor.id, operation_id, context.principal.principal_id,
-                context.correlation_id, started_at, completed_at,
+                descriptor.id,
+                operation_id,
+                context.principal.principal_id,
+                context.correlation_id,
+                started_at,
+                completed_at,
                 handler.result_reference(output),
             )
             if ledger_key is not None:
                 self._ledger.complete(ledger_key, receipt)
             return ActionResult(ActionStatus.SUCCEEDED, value=output, receipt=receipt)
         except ActionExecutionError as exc:
-            failure = ActionFailure(exc.code, _safe_message(exc), exc.retryable, exc.outcome_unknown)
+            failure = ActionFailure(
+                exc.code, _safe_message(exc), exc.retryable, exc.outcome_unknown
+            )
         except Exception as exc:
             # A mutation may have crossed its effect boundary before a generic exception.
             unknown = descriptor.effect != ActionEffect.READ_ONLY
             failure = ActionFailure(
-                ActionFailureCode.UNKNOWN_OUTCOME if unknown else ActionFailureCode.TRANSIENT_FAILURE,
-                _safe_message(exc), retryable=not unknown, outcome_unknown=unknown,
+                ActionFailureCode.UNKNOWN_OUTCOME
+                if unknown
+                else ActionFailureCode.TRANSIENT_FAILURE,
+                _safe_message(exc),
+                retryable=not unknown,
+                outcome_unknown=unknown,
             )
         if ledger_key is not None:
             self._ledger.fail(ledger_key, failure)
@@ -231,22 +289,37 @@ class ActionDispatcher:
         if inspection.status == "COMPLETED" and entry and entry.receipt:
             return ActionResult(ActionStatus.ALREADY_COMPLETED, receipt=entry.receipt)
         if inspection.status == "IN_PROGRESS":
-            return ActionResult(ActionStatus.IN_PROGRESS, failure=ActionFailure(
-                ActionFailureCode.OPERATION_IN_PROGRESS, "an operation with this idempotency key is running"))
+            return ActionResult(
+                ActionStatus.IN_PROGRESS,
+                failure=ActionFailure(
+                    ActionFailureCode.OPERATION_IN_PROGRESS,
+                    "an operation with this idempotency key is running",
+                ),
+            )
         if inspection.status == "UNKNOWN_OUTCOME":
-            return ActionResult(ActionStatus.FAILED, failure=ActionFailure(
-                ActionFailureCode.UNKNOWN_OUTCOME,
-                "previous attempt has an unknown outcome; reconcile before any retry", outcome_unknown=True))
+            return ActionResult(
+                ActionStatus.FAILED,
+                failure=ActionFailure(
+                    ActionFailureCode.UNKNOWN_OUTCOME,
+                    "previous attempt has an unknown outcome; reconcile before any retry",
+                    outcome_unknown=True,
+                ),
+            )
         if inspection.status == "KEY_REUSED":
-            return self._rejected(ActionFailureCode.IDEMPOTENCY_KEY_REUSED,
-                                  "idempotency key was used for different action input")
+            return self._rejected(
+                ActionFailureCode.IDEMPOTENCY_KEY_REUSED,
+                "idempotency key was used for different action input",
+            )
         if inspection.status == "FAILED" and entry and entry.failure:
-            return ActionResult(ActionStatus.FAILED, failure=ActionFailure(
-                ActionFailureCode.PREVIOUS_ATTEMPT_FAILED,
-                f"previous attempt failed: {entry.failure.message}",
-                retryable=entry.failure.retryable,
-                outcome_unknown=entry.failure.outcome_unknown,
-            ))
+            return ActionResult(
+                ActionStatus.FAILED,
+                failure=ActionFailure(
+                    ActionFailureCode.PREVIOUS_ATTEMPT_FAILED,
+                    f"previous attempt failed: {entry.failure.message}",
+                    retryable=entry.failure.retryable,
+                    outcome_unknown=entry.failure.outcome_unknown,
+                ),
+            )
         return None
 
     @staticmethod
@@ -260,7 +333,9 @@ class ActionDispatcher:
 
 def canonical_fingerprint(value: Any) -> str:
     """Stable request hash; avoids Python's process-randomized hash() and arbitrary repr()."""
-    payload = json.dumps(_canonical(value), sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    payload = json.dumps(
+        _canonical(value), sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -277,7 +352,11 @@ def _canonical(value: Any) -> Any:
         return {str(key): _canonical(item) for key, item in value.items()}
     if isinstance(value, (tuple, list, set, frozenset)):
         items = [_canonical(item) for item in value]
-        return sorted(items, key=lambda item: json.dumps(item, sort_keys=True)) if isinstance(value, (set, frozenset)) else items
+        return (
+            sorted(items, key=lambda item: json.dumps(item, sort_keys=True))
+            if isinstance(value, (set, frozenset))
+            else items
+        )
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
     raise TypeError(f"unsupported value in action fingerprint: {type(value).__name__}")

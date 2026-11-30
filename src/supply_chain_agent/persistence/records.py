@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Any, Mapping
+from typing import Any
 
 from ..memory.common import MemoryScopeId, require_aware, require_text
 
@@ -46,9 +47,21 @@ class PlannerSessionCheckpoint:
     def __post_init__(self) -> None:
         for name in ("session_id", "planner_id"):
             object.__setattr__(self, name, require_text(getattr(self, name), name))
-        object.__setattr__(self, "request_fingerprint", _fingerprint(self.request_fingerprint, "request_fingerprint"))
-        object.__setattr__(self, "algorithm_fingerprint", _fingerprint(self.algorithm_fingerprint, "algorithm_fingerprint"))
-        if not isinstance(self.revision, int) or isinstance(self.revision, bool) or self.revision < 0:
+        object.__setattr__(
+            self,
+            "request_fingerprint",
+            _fingerprint(self.request_fingerprint, "request_fingerprint"),
+        )
+        object.__setattr__(
+            self,
+            "algorithm_fingerprint",
+            _fingerprint(self.algorithm_fingerprint, "algorithm_fingerprint"),
+        )
+        if (
+            not isinstance(self.revision, int)
+            or isinstance(self.revision, bool)
+            or self.revision < 0
+        ):
             raise ValueError("planner checkpoint revision cannot be negative")
         if not isinstance(self.status, PlannerSessionStatus):
             raise TypeError("status must be a PlannerSessionStatus")
@@ -95,7 +108,13 @@ class PersistedApproval:
     reason: str = ""
 
     def __post_init__(self) -> None:
-        for name in ("approval_id", "execution_id", "candidate_set_id", "candidate_id", "intention_id"):
+        for name in (
+            "approval_id",
+            "execution_id",
+            "candidate_set_id",
+            "candidate_id",
+            "intention_id",
+        ):
             object.__setattr__(self, name, require_text(getattr(self, name), name))
         if min(self.intention_version, self.revision) < 0:
             raise ValueError("approval versions cannot be negative")
@@ -113,7 +132,11 @@ class PersistedApproval:
             object.__setattr__(self, "decided_by", require_text(self.decided_by, "decided_by"))
             object.__setattr__(self, "reason", require_text(self.reason, "reason"))
             if self.status == ApprovalStatus.APPROVED:
-                object.__setattr__(self, "evidence_reference", require_text(self.evidence_reference, "evidence_reference"))
+                object.__setattr__(
+                    self,
+                    "evidence_reference",
+                    require_text(self.evidence_reference, "evidence_reference"),
+                )
             if self.decided_at < self.created_at:
                 raise ValueError("approval decision precedes creation")
 

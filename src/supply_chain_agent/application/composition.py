@@ -8,9 +8,10 @@ same resource-budget guard instance so B6 and planning cannot account against sp
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Iterator, Protocol
+from typing import Any, Protocol
 
 from ..runtime.contracts import (
     AuthorizedExecution,
@@ -28,8 +29,8 @@ from ..runtime.contracts import (
     IntentionGovernance,
     InterpretationResult,
     MetaControlDecision,
-    PlanRevalidation,
     PlanningPrepared,
+    PlanRevalidation,
     UncertaintyReference,
     WorkingMemoryUpdated,
     WorkspacePrepared,
@@ -56,7 +57,9 @@ class CognitiveCycleLifecycleServices(Protocol):
     def interpret(self, context: CycleContext) -> InterpretationResult: ...
     def record_clarification(self, context: CycleContext) -> None: ...
     def load_context(self, context: CycleContext) -> ContextLoaded: ...
-    def assess_uncertainty(self, context: CycleContext, trigger_id: str) -> UncertaintyReference: ...
+    def assess_uncertainty(
+        self, context: CycleContext, trigger_id: str
+    ) -> UncertaintyReference: ...
     def accept_external_evidence(self, context: CycleContext) -> EvidenceAccepted: ...
     def open_impasse(self, context: CycleContext) -> ImpasseOpened: ...
     def investigate_impasse(self, context: CycleContext) -> ImpasseInvestigated: ...
@@ -72,7 +75,9 @@ class CognitiveCycleLifecycleServices(Protocol):
     def update_working_memory_from_observation(
         self, context: CycleContext, observation: ExternalObservation
     ) -> WorkingMemoryUpdated: ...
-    def update_working_memory_from_stored_observation(self, context: CycleContext) -> WorkingMemoryUpdated: ...
+    def update_working_memory_from_stored_observation(
+        self, context: CycleContext
+    ) -> WorkingMemoryUpdated: ...
     def record_outcome_episode(self, context: CycleContext) -> EpisodeRecorded: ...
     def record_escalation(self, context: CycleContext, reason: str) -> None: ...
 
@@ -93,11 +98,16 @@ class CognitiveCycleServiceOperations:
         if decision_services is None or lifecycle_services is None:
             raise TypeError("decision and lifecycle services are required")
         if lifecycle_services.decision_services is not decision_services:
-            raise ValueError("decision and lifecycle composition must share the exact decision-service instance")
+            raise ValueError(
+                "decision and lifecycle composition must share the exact decision-service instance"
+            )
         shared_guard = getattr(decision_services, "resource_budget_guard", None)
         if shared_guard is None or lifecycle_services.resource_budget_guard is not shared_guard:
             raise ValueError(
-                "Decision and lifecycle services must share the same non-null resource-budget guard instance"
+                (
+                    "Decision and lifecycle services must share the same non-null "
+                    "resource-budget guard instance"
+                )
             )
         self.decision_services = decision_services
         self.lifecycle_services = lifecycle_services
@@ -170,7 +180,9 @@ class CognitiveCycleServiceOperations:
     ) -> WorkingMemoryUpdated:
         return self.lifecycle_services.update_working_memory_from_observation(context, observation)
 
-    def update_working_memory_from_stored_observation(self, context: CycleContext) -> WorkingMemoryUpdated:
+    def update_working_memory_from_stored_observation(
+        self, context: CycleContext
+    ) -> WorkingMemoryUpdated:
         return self.lifecycle_services.update_working_memory_from_stored_observation(context)
 
     def record_outcome_episode(self, context: CycleContext) -> EpisodeRecorded:

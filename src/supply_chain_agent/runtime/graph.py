@@ -71,13 +71,18 @@ def _assess_uncertainty(
     context = CycleContext.from_state(state)
     previous = _current_uncertainty(context)
     current = operations.assess_uncertainty(context, trigger_id)
-    if current.execution_id != context.execution_id or current.memory_scope_id != context.memory_scope_id:
+    if (
+        current.execution_id != context.execution_id
+        or current.memory_scope_id != context.memory_scope_id
+    ):
         raise PermissionError("uncertainty assessment belongs to another execution or memory scope")
     if previous is None:
         if current.version != 1:
             raise CycleStateError("initial uncertainty assessment must be version 1")
     elif current.assessment_id != previous.assessment_id or current.version != previous.version + 1:
-        raise PermissionError("uncertainty refresh must advance exactly one revision in the same assessment series")
+        raise PermissionError(
+            "uncertainty refresh must advance exactly one revision in the same assessment series"
+        )
     return _event(
         state,
         f"{event}:v{current.version}",
@@ -135,7 +140,9 @@ def build_cognitive_cycle_graph(
             {
                 "kind": "clarification",
                 "request_id": _text(state, "request_id"),
-                "prompt": "Please provide the missing information needed to interpret this request.",
+                (
+                    "prompt"
+                ): "Please provide the missing information needed to interpret this request.",
                 "round": _integer(state, "clarification_round") + 1,
             }
         )
@@ -143,8 +150,15 @@ def build_cognitive_cycle_graph(
             raise CycleStateError("clarification resume must be a host-supplied object")
         clarification = response.get("clarification_text")
         response_id = response.get("response_reference")
-        if not isinstance(clarification, str) or not clarification.strip() or not isinstance(response_id, str) or not response_id.strip():
-            raise CycleStateError("clarification resume requires text and a host-issued response reference")
+        if (
+            not isinstance(clarification, str)
+            or not clarification.strip()
+            or not isinstance(response_id, str)
+            or not response_id.strip()
+        ):
+            raise CycleStateError(
+                "clarification resume requires text and a host-issued response reference"
+            )
         next_round = _integer(state, "clarification_round") + 1
         if next_round > MAX_CLARIFICATION_ROUNDS:
             raise CycleStateError("clarification round limit exceeded")
@@ -190,15 +204,21 @@ def build_cognitive_cycle_graph(
 
     def assess_before_retrieval(state: CognitiveCycleState) -> dict[str, object]:
         predecessor = (
-            f"{_text(state, 'uncertainty_assessment_id')}-v{_integer(state, 'uncertainty_assessment_version')}"
+            (
+                f"{_text(state, "uncertainty_assessment_id")}-"
+                f"v{_integer(state, "uncertainty_assessment_version")}"
+            )
             if _text(state, "uncertainty_assessment_id")
             else "initial"
         )
         trigger = (
-            f"pre-retrieval:wm-{_text(state, 'working_memory_id')}:v{_integer(state, 'working_memory_version')}"
-            f":intention-{_text(state, 'intention_id')}:iv{_integer(state, 'intention_version')}"
-            f":method-{_text(state, 'planning_method_id')}:evidence-{_integer(state, 'evidence_request_count')}"
-            f":planning-{_integer(state, 'planning_round')}:clarification-{_integer(state, 'clarification_round')}"
+            f"pre-retrieval:wm-{_text(state, "working_memory_id")}:"
+            f"v{_integer(state, "working_memory_version")}"
+            f":intention-{_text(state, "intention_id")}:iv{_integer(state, "intention_version")}"
+            f":method-{_text(state, "planning_method_id")}:evidence-"
+            f"{_integer(state, "evidence_request_count")}"
+            f":planning-{_integer(state, "planning_round")}:clarification-"
+            f"{_integer(state, "clarification_round")}"
             f":predecessor-{predecessor}"
         )
         return _assess_uncertainty(state, operations, trigger, "uncertainty-before-retrieval")
@@ -219,7 +239,10 @@ def build_cognitive_cycle_graph(
         return _event(state, f"evidence-retrieval:{result.disposition.value}", **updates)
 
     def assess_after_retrieval(state: CognitiveCycleState) -> dict[str, object]:
-        trigger = f"post-retrieval:{_text(state, 'evidence_set_id')}:request-{_integer(state, 'evidence_request_count')}"
+        trigger = (
+            f"post-retrieval:{_text(state, "evidence_set_id")}:request-"
+            f"{_integer(state, "evidence_request_count")}"
+        )
         return _assess_uncertainty(state, operations, trigger, "uncertainty-after-retrieval")
 
     def await_external_evidence(state: CognitiveCycleState) -> dict[str, object]:
@@ -236,7 +259,9 @@ def build_cognitive_cycle_graph(
             raise CycleStateError("external-evidence resume must be a host-supplied object")
         response_id = response.get("response_reference")
         if not isinstance(response_id, str) or not response_id.strip():
-            raise CycleStateError("external-evidence resume requires a host-issued evidence response reference")
+            raise CycleStateError(
+                "external-evidence resume requires a host-issued evidence response reference"
+            )
         resumed = {**state, "evidence_response_id": response_id.strip()}
         accepted = operations.accept_external_evidence(CycleContext.from_state(resumed))
         request_count = _integer(state, "evidence_request_count") + 1
@@ -344,15 +369,20 @@ def build_cognitive_cycle_graph(
         if result.action == MetaControlAction.REDUCE_COMPUTATION:
             directive = result.planner_budget_downshift
             if directive is None:
-                raise CycleStateError("REDUCE_COMPUTATION requires a typed planner-budget downshift")
+                raise CycleStateError(
+                    "REDUCE_COMPUTATION requires a typed planner-budget downshift"
+                )
             reduced = _reduce_budget(scale, directive.reduction_percent)
             if reduced == scale:
                 status = "REDUCTION_EXHAUSTED"
-                explanation += "; no further reduction is possible within the minimum compute envelope"
+                explanation += (
+                    "; no further reduction is possible within the minimum compute envelope"
+                )
             else:
                 scale = reduced
                 reason = (
-                    f"{explanation} [{directive.policy_id}, {directive.reduction_percent}% reduction; "
+                    f"{explanation} [{directive.policy_id}, {directive.reduction_percent}% "
+                    f"reduction; "
                     f"cumulative scale={scale}%]"
                 )
         return _event(
@@ -379,8 +409,18 @@ def build_cognitive_cycle_graph(
             raise CycleStateError("human-control resume must be a host-supplied object")
         response_id = response.get("response_reference")
         actor_id = response.get("authenticated_actor_id")
-        if not isinstance(response_id, str) or not response_id.strip() or not isinstance(actor_id, str) or not actor_id.strip():
-            raise CycleStateError("human-control resume requires a host-issued response and authenticated actor reference")
+        if (
+            not isinstance(response_id, str)
+            or not response_id.strip()
+            or not isinstance(actor_id, str)
+            or not actor_id.strip()
+        ):
+            raise CycleStateError(
+                (
+                    "human-control resume requires a host-issued response and authenticated actor "
+                    "reference"
+                )
+            )
         resumed = {
             **state,
             "human_control_response_id": response_id.strip(),
@@ -388,7 +428,9 @@ def build_cognitive_cycle_graph(
         }
         result = operations.resolve_human_control(CycleContext.from_state(resumed))
         if result.response_reference != response_id.strip() or result.actor_id != actor_id.strip():
-            raise PermissionError("human-control identity/reference do not match host-authenticated resume data")
+            raise PermissionError(
+                "human-control identity/reference do not match host-authenticated resume data"
+            )
         scale = _integer(state, "planner_budget_scale_percent")
         reason = _text(state, "planner_budget_downshift_reason")
         status = result.action.value
@@ -400,7 +442,9 @@ def build_cognitive_cycle_graph(
                 explanation += "; minimum compute envelope already reached"
             else:
                 scale = reduced
-                reason = f"{explanation} [human-authorized 50% reduction; cumulative scale={scale}%]"
+                reason = (
+                    f"{explanation} [human-authorized 50% reduction; cumulative scale={scale}%]"
+                )
         return _event(
             state,
             f"human-control:{result.action.value}",
@@ -427,8 +471,14 @@ def build_cognitive_cycle_graph(
 
     def await_approval(state: CognitiveCycleState) -> dict[str, object]:
         approval_id = _text(state, "approval_id")
-        if not approval_id or not _text(state, "selected_candidate_id") or not _text(state, "candidate_set_id"):
-            raise CycleStateError("approval request is not bound to a selected candidate and candidate set")
+        if (
+            not approval_id
+            or not _text(state, "selected_candidate_id")
+            or not _text(state, "candidate_set_id")
+        ):
+            raise CycleStateError(
+                "approval request is not bound to a selected candidate and candidate set"
+            )
         response = interrupt(
             {
                 "kind": "candidate_approval",
@@ -444,8 +494,18 @@ def build_cognitive_cycle_graph(
             raise CycleStateError("approval resume must be a host-supplied object")
         response_id = response.get("response_reference")
         approver_id = response.get("authenticated_approver_id")
-        if not isinstance(response_id, str) or not response_id.strip() or not isinstance(approver_id, str) or not approver_id.strip():
-            raise CycleStateError("approval resume requires host-issued response and authenticated approver references")
+        if (
+            not isinstance(response_id, str)
+            or not response_id.strip()
+            or not isinstance(approver_id, str)
+            or not approver_id.strip()
+        ):
+            raise CycleStateError(
+                (
+                    "approval resume requires host-issued response and authenticated approver "
+                    "references"
+                )
+            )
         resumed = {
             **state,
             "approval_response_id": response_id.strip(),
@@ -460,7 +520,9 @@ def build_cognitive_cycle_graph(
             or result.intention_id != _text(state, "intention_id")
             or result.intention_version != _integer(state, "intention_version")
         ):
-            raise PermissionError("approval is not bound to the exact candidate set and intention version")
+            raise PermissionError(
+                "approval is not bound to the exact candidate set and intention version"
+            )
         if result.approver_id != approver_id.strip():
             raise PermissionError("approval approver does not match the authenticated host actor")
         return _event(
@@ -502,7 +564,10 @@ def build_cognitive_cycle_graph(
         reason = observation.reason
         if memory_update.disposition == WorkingMemoryUpdateDisposition.CONFLICT:
             status = "WORKING_MEMORY_CONFLICT"
-            reason = f"Persisted observation has a working-memory version conflict: {memory_update.reason}"
+            reason = (
+                f"Persisted observation has a working-memory version conflict: "
+                f"{memory_update.reason}"
+            )
         elif memory_update.disposition == WorkingMemoryUpdateDisposition.FAILED:
             status = "WORKING_MEMORY_UPDATE_FAILED"
             reason = memory_update.reason
@@ -519,13 +584,18 @@ def build_cognitive_cycle_graph(
             updates["working_memory_version"] = memory_update.working_memory_version
         return _event(
             state,
-            f"post-action-observation:{observation.disposition.value};working-memory:{memory_update.disposition.value}",
+            (
+                f"post-action-observation:{observation.disposition.value};working-memory:"
+                f"{memory_update.disposition.value}"
+            ),
             **updates,
         )
 
     def reload_memory_after_observation_conflict(state: CognitiveCycleState) -> dict[str, object]:
         if not _text(state, "observation_id"):
-            raise CycleStateError("cannot retry working-memory projection without a persisted observation reference")
+            raise CycleStateError(
+                "cannot retry working-memory projection without a persisted observation reference"
+            )
         loaded = operations.load_context(CycleContext.from_state(state))
         return _event(
             state,
@@ -538,11 +608,16 @@ def build_cognitive_cycle_graph(
         )
 
     def retry_observation_memory_update(state: CognitiveCycleState) -> dict[str, object]:
-        result = operations.update_working_memory_from_stored_observation(CycleContext.from_state(state))
+        result = operations.update_working_memory_from_stored_observation(
+            CycleContext.from_state(state)
+        )
         attempts = _integer(state, "observation_memory_retry_count") + 1
         if result.disposition == WorkingMemoryUpdateDisposition.UPDATED:
             status = _text(state, "observation_disposition")
-        elif result.disposition == WorkingMemoryUpdateDisposition.CONFLICT and attempts < MAX_OBSERVATION_MEMORY_RETRIES:
+        elif (
+            result.disposition == WorkingMemoryUpdateDisposition.CONFLICT
+            and attempts < MAX_OBSERVATION_MEMORY_RETRIES
+        ):
             status = "WORKING_MEMORY_CONFLICT"
         else:
             status = "WORKING_MEMORY_UPDATE_FAILED"
@@ -554,7 +629,11 @@ def build_cognitive_cycle_graph(
         if result.disposition == WorkingMemoryUpdateDisposition.UPDATED:
             updates["working_memory_id"] = result.working_memory_id
             updates["working_memory_version"] = result.working_memory_version
-        return _event(state, f"working-memory-observation-retry:{result.disposition.value}:attempt={attempts}", **updates)
+        return _event(
+            state,
+            f"working-memory-observation-retry:{result.disposition.value}:attempt={attempts}",
+            **updates,
+        )
 
     def learn(state: CognitiveCycleState) -> dict[str, object]:
         result = operations.record_outcome_episode(CycleContext.from_state(state))
@@ -566,19 +645,30 @@ def build_cognitive_cycle_graph(
         )
 
     def complete(state: CognitiveCycleState) -> dict[str, object]:
-        terminal = "TERMINATED_BY_INTENTION" if _text(state, "decision_status") == "TERMINATE" else "COMPLETED"
+        terminal = (
+            "TERMINATED_BY_INTENTION"
+            if _text(state, "decision_status") == "TERMINATE"
+            else "COMPLETED"
+        )
         return _event(state, f"cognitive-cycle:{terminal}", decision_status=terminal)
 
     def escalate(state: CognitiveCycleState) -> dict[str, object]:
-        reason = _text(state, "last_reason") or "Cognitive cycle stopped without an executable outcome"
+        reason = (
+            _text(state, "last_reason") or "Cognitive cycle stopped without an executable outcome"
+        )
         operations.record_escalation(CycleContext.from_state(state), reason)
-        return _event(state, "cognitive-cycle:ESCALATED", decision_status="ESCALATED", last_reason=reason)
+        return _event(
+            state, "cognitive-cycle:ESCALATED", decision_status="ESCALATED", last_reason=reason
+        )
 
     def interpretation_route(state: CognitiveCycleState) -> str:
         status = _text(state, "decision_status")
         if status == "READY":
             return "load-context"
-        if status == "NEEDS_CLARIFICATION" and _integer(state, "clarification_round") < MAX_CLARIFICATION_ROUNDS:
+        if (
+            status == "NEEDS_CLARIFICATION"
+            and _integer(state, "clarification_round") < MAX_CLARIFICATION_ROUNDS
+        ):
             return "await-clarification"
         return "escalate"
 
@@ -586,7 +676,10 @@ def build_cognitive_cycle_graph(
         status = _text(state, "decision_status")
         if status == "READY":
             return "assess-after-retrieval"
-        if status == "NEEDS_EXTERNAL_EVIDENCE" and _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS:
+        if (
+            status == "NEEDS_EXTERNAL_EVIDENCE"
+            and _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS
+        ):
             return "await-evidence"
         if status == "IMPASSE":
             return _route_to_b2_or_escalate(state)
@@ -612,9 +705,15 @@ def build_cognitive_cycle_graph(
         status = _text(state, "decision_status")
         if status == "SELECTED":
             return "refresh-after-planning"
-        if status == "NEEDS_MORE_SEARCH" and _integer(state, "planning_round") < MAX_PLANNING_ROUNDS:
+        if (
+            status == "NEEDS_MORE_SEARCH"
+            and _integer(state, "planning_round") < MAX_PLANNING_ROUNDS
+        ):
             return "propose"
-        if status == "NEEDS_EVIDENCE" and _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS:
+        if (
+            status == "NEEDS_EVIDENCE"
+            and _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS
+        ):
             return "await-evidence"
         if status in ("IMPASSE", "NO_FEASIBLE_CANDIDATE"):
             return "refresh-before-impasse" if not _text(state, "impasse_case_id") else "escalate"
@@ -628,7 +727,11 @@ def build_cognitive_cycle_graph(
         if status == "CONTINUE":
             return "meta-control"
         if status in ("RECONSIDER", "CHANGE_METHOD"):
-            return "load-context" if _integer(state, "reconsideration_count") <= MAX_RECONSIDERATIONS else "escalate"
+            return (
+                "load-context"
+                if _integer(state, "reconsideration_count") <= MAX_RECONSIDERATIONS
+                else "escalate"
+            )
         if status == "SUSPEND":
             return "await-human-control"
         if status == "TERMINATE":
@@ -640,9 +743,17 @@ def build_cognitive_cycle_graph(
         if status == "CONTINUE":
             return "authorize"
         if status == "REQUEST_EVIDENCE":
-            return "await-evidence" if _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS else "escalate"
+            return (
+                "await-evidence"
+                if _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS
+                else "escalate"
+            )
         if status == "REDUCE_COMPUTATION":
-            return "propose" if _integer(state, "meta_control_round") < MAX_RECONSIDERATIONS else "escalate"
+            return (
+                "propose"
+                if _integer(state, "meta_control_round") < MAX_RECONSIDERATIONS
+                else "escalate"
+            )
         if status == "INTERRUPT_FOR_HUMAN":
             return "await-human-control"
         return "escalate"
@@ -652,9 +763,17 @@ def build_cognitive_cycle_graph(
         if status == "CONTINUE":
             return "refresh-after-human"
         if status == "PROVIDE_EVIDENCE":
-            return "await-evidence" if _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS else "escalate"
+            return (
+                "await-evidence"
+                if _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS
+                else "escalate"
+            )
         if status == "REDUCE_COMPUTATION":
-            return "propose" if _integer(state, "meta_control_round") < MAX_RECONSIDERATIONS else "escalate"
+            return (
+                "propose"
+                if _integer(state, "meta_control_round") < MAX_RECONSIDERATIONS
+                else "escalate"
+            )
         return "escalate"
 
     def authorization_route(state: CognitiveCycleState) -> str:
@@ -673,13 +792,25 @@ def build_cognitive_cycle_graph(
         if status == "VALID":
             return "execute"
         if status == "STALE":
-            return "load-context" if _integer(state, "planning_round") < MAX_RECONSIDERATIONS else "escalate"
+            return (
+                "load-context"
+                if _integer(state, "planning_round") < MAX_RECONSIDERATIONS
+                else "escalate"
+            )
         if status == "NEEDS_EVIDENCE":
-            return "await-evidence" if _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS else "escalate"
+            return (
+                "await-evidence"
+                if _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS
+                else "escalate"
+            )
         return "escalate"
 
     def execution_route(state: CognitiveCycleState) -> str:
-        return "observe" if _text(state, "decision_status") in ("SUCCEEDED", "UNKNOWN_OUTCOME") else "escalate"
+        return (
+            "observe"
+            if _text(state, "decision_status") in ("SUCCEEDED", "UNKNOWN_OUTCOME")
+            else "escalate"
+        )
 
     def observation_route(state: CognitiveCycleState) -> str:
         status = _text(state, "decision_status")
@@ -688,7 +819,11 @@ def build_cognitive_cycle_graph(
         if status == "RECONSIDER":
             return "load-context"
         if status == "NEEDS_EVIDENCE":
-            return "await-evidence" if _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS else "escalate"
+            return (
+                "await-evidence"
+                if _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS
+                else "escalate"
+            )
         if status == "WORKING_MEMORY_CONFLICT":
             return "reload-memory"
         return "escalate"
@@ -700,7 +835,11 @@ def build_cognitive_cycle_graph(
         if status == "RECONSIDER":
             return "load-context"
         if status == "NEEDS_EVIDENCE":
-            return "await-evidence" if _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS else "escalate"
+            return (
+                "await-evidence"
+                if _integer(state, "evidence_request_count") < MAX_EVIDENCE_REQUESTS
+                else "escalate"
+            )
         if status == "WORKING_MEMORY_CONFLICT":
             return "reload-memory"
         return "escalate"
@@ -709,7 +848,10 @@ def build_cognitive_cycle_graph(
         return _assess_uncertainty(
             state,
             operations,
-            f"post-planning:{_text(state, 'candidate_set_id')}:round-{_integer(state, 'planning_round')}",
+            (
+                f"post-planning:{_text(state, "candidate_set_id")}:round-"
+                f"{_integer(state, "planning_round")}"
+            ),
             "uncertainty-after-planning",
         )
 
@@ -717,7 +859,10 @@ def build_cognitive_cycle_graph(
         return _assess_uncertainty(
             state,
             operations,
-            f"pre-impasse-planning:{_text(state, 'candidate_set_id')}:round-{_integer(state, 'planning_round')}",
+            (
+                f"pre-impasse-planning:{_text(state, "candidate_set_id")}:round-"
+                f"{_integer(state, "planning_round")}"
+            ),
             "uncertainty-before-impasse",
         )
 
@@ -725,7 +870,10 @@ def build_cognitive_cycle_graph(
         return _assess_uncertainty(
             state,
             operations,
-            f"post-human-control:{_text(state, 'human_control_audit_reference')}:meta-{_integer(state, 'meta_control_round')}",
+            (
+                f"post-human-control:{_text(state, "human_control_audit_reference")}:meta-"
+                f"{_integer(state, "meta_control_round")}"
+            ),
             "uncertainty-after-human-control",
         )
 
@@ -764,97 +912,155 @@ def build_cognitive_cycle_graph(
         builder.add_node(name, node)
     builder.add_edge(START, "initialize")
     builder.add_edge("initialize", "interpret")
-    builder.add_conditional_edges("interpret", interpretation_route, {
-        "load-context": "load-context",
-        "await-clarification": "await-clarification",
-        "escalate": "escalate",
-    })
+    builder.add_conditional_edges(
+        "interpret",
+        interpretation_route,
+        {
+            "load-context": "load-context",
+            "await-clarification": "await-clarification",
+            "escalate": "escalate",
+        },
+    )
     builder.add_edge("await-clarification", "interpret")
     builder.add_edge("load-context", "assess-before-retrieval")
     builder.add_edge("assess-before-retrieval", "retrieve")
-    builder.add_conditional_edges("retrieve", evidence_route, {
-        "assess-after-retrieval": "assess-after-retrieval",
-        "await-evidence": "await-evidence",
-        "b2": "b2-resolution",
-        "escalate": "escalate",
-    })
+    builder.add_conditional_edges(
+        "retrieve",
+        evidence_route,
+        {
+            "assess-after-retrieval": "assess-after-retrieval",
+            "await-evidence": "await-evidence",
+            "b2": "b2-resolution",
+            "escalate": "escalate",
+        },
+    )
     builder.add_edge("assess-after-retrieval", "prepare-workspace")
-    builder.add_conditional_edges("await-evidence", accepted_evidence_route, {
-        "load-context": "load-context",
-        "b2": "b2-resolution",
-        "escalate": "escalate",
-    })
-    builder.add_conditional_edges("prepare-workspace", workspace_route, {
-        "propose": "propose",
-        "b2": "b2-resolution",
-        "escalate": "escalate",
-    })
+    builder.add_conditional_edges(
+        "await-evidence",
+        accepted_evidence_route,
+        {
+            "load-context": "load-context",
+            "b2": "b2-resolution",
+            "escalate": "escalate",
+        },
+    )
+    builder.add_conditional_edges(
+        "prepare-workspace",
+        workspace_route,
+        {
+            "propose": "propose",
+            "b2": "b2-resolution",
+            "escalate": "escalate",
+        },
+    )
     builder.add_edge("propose", "evaluate")
-    builder.add_conditional_edges("evaluate", evaluation_route, {
-        "refresh-after-planning": "assess-after-planning",
-        "propose": "propose",
-        "await-evidence": "await-evidence",
-        "refresh-before-impasse": "assess-before-impasse",
-        "escalate": "escalate",
-    })
+    builder.add_conditional_edges(
+        "evaluate",
+        evaluation_route,
+        {
+            "refresh-after-planning": "assess-after-planning",
+            "propose": "propose",
+            "await-evidence": "await-evidence",
+            "refresh-before-impasse": "assess-before-impasse",
+            "escalate": "escalate",
+        },
+    )
     builder.add_edge("assess-after-planning", "govern-intention")
     builder.add_edge("assess-before-impasse", "b2-resolution")
-    builder.add_conditional_edges("b2-resolution", b2_route, {
-        "load-context": "load-context",
-        "escalate": "escalate",
-    })
-    builder.add_conditional_edges("govern-intention", intention_route, {
-        "meta-control": "govern-meta-control",
-        "load-context": "load-context",
-        "await-human-control": "await-human-control",
-        "complete": "complete",
-        "escalate": "escalate",
-    })
-    builder.add_conditional_edges("govern-meta-control", meta_route, {
-        "authorize": "authorize",
-        "await-evidence": "await-evidence",
-        "propose": "propose",
-        "await-human-control": "await-human-control",
-        "escalate": "escalate",
-    })
-    builder.add_conditional_edges("await-human-control", human_control_route, {
-        "refresh-after-human": "assess-after-human",
-        "await-evidence": "await-evidence",
-        "propose": "propose",
-        "escalate": "escalate",
-    })
+    builder.add_conditional_edges(
+        "b2-resolution",
+        b2_route,
+        {
+            "load-context": "load-context",
+            "escalate": "escalate",
+        },
+    )
+    builder.add_conditional_edges(
+        "govern-intention",
+        intention_route,
+        {
+            "meta-control": "govern-meta-control",
+            "load-context": "load-context",
+            "await-human-control": "await-human-control",
+            "complete": "complete",
+            "escalate": "escalate",
+        },
+    )
+    builder.add_conditional_edges(
+        "govern-meta-control",
+        meta_route,
+        {
+            "authorize": "authorize",
+            "await-evidence": "await-evidence",
+            "propose": "propose",
+            "await-human-control": "await-human-control",
+            "escalate": "escalate",
+        },
+    )
+    builder.add_conditional_edges(
+        "await-human-control",
+        human_control_route,
+        {
+            "refresh-after-human": "assess-after-human",
+            "await-evidence": "await-evidence",
+            "propose": "propose",
+            "escalate": "escalate",
+        },
+    )
     builder.add_edge("assess-after-human", "govern-meta-control")
-    builder.add_conditional_edges("authorize", authorization_route, {
-        "revalidate": "revalidate",
-        "await-approval": "await-approval",
-        "escalate": "escalate",
-    })
-    builder.add_conditional_edges("await-approval", approval_route, {
-        "revalidate": "revalidate",
-        "escalate": "escalate",
-    })
-    builder.add_conditional_edges("revalidate", revalidation_route, {
-        "execute": "execute",
-        "load-context": "load-context",
-        "await-evidence": "await-evidence",
-        "escalate": "escalate",
-    })
-    builder.add_conditional_edges("execute", execution_route, {"observe": "observe", "escalate": "escalate"})
-    builder.add_conditional_edges("observe", observation_route, {
-        "learn": "learn",
-        "load-context": "load-context",
-        "await-evidence": "await-evidence",
-        "reload-memory": "reload-memory",
-        "escalate": "escalate",
-    })
+    builder.add_conditional_edges(
+        "authorize",
+        authorization_route,
+        {
+            "revalidate": "revalidate",
+            "await-approval": "await-approval",
+            "escalate": "escalate",
+        },
+    )
+    builder.add_conditional_edges(
+        "await-approval",
+        approval_route,
+        {
+            "revalidate": "revalidate",
+            "escalate": "escalate",
+        },
+    )
+    builder.add_conditional_edges(
+        "revalidate",
+        revalidation_route,
+        {
+            "execute": "execute",
+            "load-context": "load-context",
+            "await-evidence": "await-evidence",
+            "escalate": "escalate",
+        },
+    )
+    builder.add_conditional_edges(
+        "execute", execution_route, {"observe": "observe", "escalate": "escalate"}
+    )
+    builder.add_conditional_edges(
+        "observe",
+        observation_route,
+        {
+            "learn": "learn",
+            "load-context": "load-context",
+            "await-evidence": "await-evidence",
+            "reload-memory": "reload-memory",
+            "escalate": "escalate",
+        },
+    )
     builder.add_edge("reload-memory", "retry-memory-update")
-    builder.add_conditional_edges("retry-memory-update", memory_retry_route, {
-        "learn": "learn",
-        "load-context": "load-context",
-        "await-evidence": "await-evidence",
-        "reload-memory": "reload-memory",
-        "escalate": "escalate",
-    })
+    builder.add_conditional_edges(
+        "retry-memory-update",
+        memory_retry_route,
+        {
+            "learn": "learn",
+            "load-context": "load-context",
+            "await-evidence": "await-evidence",
+            "reload-memory": "reload-memory",
+            "escalate": "escalate",
+        },
+    )
     builder.add_edge("learn", "complete")
     builder.add_edge("complete", END)
     builder.add_edge("escalate", END)

@@ -31,7 +31,11 @@ class MemoryMaintenanceResult:
 
     @property
     def total_deleted(self) -> int:
-        return self.working_memory_deleted + self.unverified_episodes_deleted + self.superseded_facts_deleted
+        return (
+            self.working_memory_deleted
+            + self.unverified_episodes_deleted
+            + self.superseded_facts_deleted
+        )
 
 
 class MemoryMaintenanceService:
@@ -53,6 +57,7 @@ class MemoryMaintenanceService:
             self._working.delete_expired(at),
             self._episodic.delete_expired_unverified(at),
             self._semantic.delete_superseded_before(
-                at, at - self._policy.superseded_fact_ttl,
+                at,
+                at - self._policy.superseded_fact_ttl,
             ),
         )

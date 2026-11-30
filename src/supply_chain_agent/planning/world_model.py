@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 import hashlib
 import json
 import math
+from collections.abc import Callable
 
 from ..domain.common import DomainViolation
 from ..domain.world import SupplyChainSnapshot
@@ -31,13 +31,21 @@ class SimulatorPlanningWorldModel:
     def initial_state(self, request: PlanningRequest) -> PlanningState:
         if not isinstance(request.initial_world, SupplyChainSnapshot):
             raise TypeError("planning request initial_world must be a SupplyChainSnapshot")
-        return PlanningState(request.objective.id, request.initial_world.version,
-                             request.initial_world, (), request.evidence)
+        return PlanningState(
+            request.objective.id,
+            request.initial_world.version,
+            request.initial_world,
+            (),
+            request.evidence,
+        )
 
-    def available_actions(self, request: PlanningRequest, state: PlanningState) -> tuple[PlanningAction, ...]:
+    def available_actions(
+        self, request: PlanningRequest, state: PlanningState
+    ) -> tuple[PlanningAction, ...]:
         used = {action.planning_action_id for action in state.action_path}
         return tuple(
-            action for action in request.candidate_actions
+            action
+            for action in request.candidate_actions
             if action.planning_action_id not in used
             and action.descriptor_id in request.allowed_descriptor_ids
             and set(action.supporting_evidence).issubset(set(request.evidence))
@@ -61,10 +69,14 @@ class SimulatorPlanningWorldModel:
             replayed = request.initial_world
             for action in state.action_path:
                 if action.descriptor_id not in request.allowed_descriptor_ids:
-                    violations.append(f"action {action.planning_action_id} is outside the trusted action set")
+                    violations.append(
+                        f"action {action.planning_action_id} is outside the trusted action set"
+                    )
                     break
                 if not set(action.supporting_evidence).issubset(set(request.evidence)):
-                    violations.append(f"action {action.planning_action_id} cites untrusted evidence")
+                    violations.append(
+                        f"action {action.planning_action_id} cites untrusted evidence"
+                    )
                     break
                 replayed = self._simulator.simulate(replayed, action.command).snapshot
             if not violations and replayed != state.world:
@@ -82,8 +94,14 @@ class SimulatorPlanningWorldModel:
             violations.append("candidate exceeds the hard aggregate-risk threshold")
 
         if violations:
-            return PlanEvaluation(False, 0.0, 0.0, aggregate_risk,
-                                  any(action.requires_approval for action in state.action_path), tuple(violations))
+            return PlanEvaluation(
+                False,
+                0.0,
+                0.0,
+                aggregate_risk,
+                any(action.requires_approval for action in state.action_path),
+                tuple(violations),
+            )
         estimated_progress = 1.0
         if state.action_path:
             remaining = 1.0
@@ -94,7 +112,8 @@ class SimulatorPlanningWorldModel:
         if not 0.0 <= score <= 1.0:
             raise ValueError("goal scorer must return a value in [0,1]")
         return PlanEvaluation(
-            feasible=bool(state.action_path), score=score if state.action_path else 0.0,
+            feasible=bool(state.action_path),
+            score=score if state.action_path else 0.0,
             expected_fulfillment_progress=estimated_progress,
             aggregate_risk=aggregate_risk,
             approval_required=any(action.requires_approval for action in state.action_path),
@@ -115,12 +134,16 @@ class SimulatorPlanningWorldModel:
 
 def candidate_identifier(request: PlanningRequest, state: PlanningState) -> str:
     action_ids = [action.planning_action_id for action in state.action_path]
-    payload = json.dumps({
-        "execution": request.execution_id,
-        "objective": request.objective.id,
-        "root_version": state.root_world_version,
-        "actions": action_ids,
-    }, sort_keys=True, separators=(",", ":"))
+    payload = json.dumps(
+        {
+            "execution": request.execution_id,
+            "objective": request.objective.id,
+            "root_version": state.root_world_version,
+            "actions": action_ids,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:20]
 
 
@@ -136,8 +159,17 @@ def build_candidate(
     evaluation = evaluation or model.evaluate(request, state)
     if not evaluation.feasible:
         return None
-    assumptions = tuple(dict.fromkeys(item for action in state.action_path for item in action.assumptions))
+    assumptions = tuple(
+        dict.fromkeys(item for action in state.action_path for item in action.assumptions)
+    )
     return PlanCandidate(
-        candidate_identifier(request, state), request.objective.id, state.action_path,
-        state.evidence, assumptions, rationale, evaluation, state.world, state.root_world_version,
+        candidate_identifier(request, state),
+        request.objective.id,
+        state.action_path,
+        state.evidence,
+        assumptions,
+        rationale,
+        evaluation,
+        state.world,
+        state.root_world_version,
     )

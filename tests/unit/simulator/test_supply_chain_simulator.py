@@ -2,6 +2,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
+from tests.support import scenarios
 
 from supply_chain_agent.domain import (
     Disruption,
@@ -30,13 +31,11 @@ from supply_chain_agent.simulator import (
     RecordDisruption,
     ReduceSupplierCapacity,
     ReleaseReservation,
-    ReserveInventory,
     RerouteShipment,
+    ReserveInventory,
     SimulationEffectType,
     SupplyChainSimulator,
 )
-from tests.support import scenarios
-
 
 simulator = SupplyChainSimulator()
 
@@ -46,7 +45,10 @@ def test_supplier_capacity_reduction_flags_open_commitments_and_preserves_input(
     result = simulator.simulate(
         initial,
         ReduceSupplierCapacity(
-            "CMD-1", scenarios.SUPPLIER, scenarios.PRODUCT, scenarios.q("20"),
+            "CMD-1",
+            scenarios.SUPPLIER,
+            scenarios.PRODUCT,
+            scenarios.q("20"),
             scenarios.NOW + timedelta(seconds=60),
         ),
     )
@@ -66,7 +68,10 @@ def test_supplier_capacity_reduction_rejects_an_increase() -> None:
         simulator.simulate(
             scenarios.world(),
             ReduceSupplierCapacity(
-                "CMD-2", scenarios.SUPPLIER, scenarios.PRODUCT, scenarios.q("110"),
+                "CMD-2",
+                scenarios.SUPPLIER,
+                scenarios.PRODUCT,
+                scenarios.q("110"),
                 scenarios.NOW,
             ),
         )
@@ -113,9 +118,7 @@ def test_purchase_order_placement_rejects_capacity_exceeded() -> None:
         ),
     )
     with pytest.raises(DomainViolation) as exc_info:
-        simulator.simulate(
-            scenarios.world(), PlacePurchaseOrder("CMD-4", draft, scenarios.NOW)
-        )
+        simulator.simulate(scenarios.world(), PlacePurchaseOrder("CMD-4", draft, scenarios.NOW))
     assert exc_info.value.code == DomainViolationCode.CAPACITY_EXCEEDED
 
 
@@ -124,8 +127,13 @@ def test_exact_product_reservation_reduces_available_inventory_immutably() -> No
     result = simulator.simulate(
         initial,
         ReserveInventory(
-            "CMD-5", ReservationId("RES-1"), scenarios.ORDER, scenarios.LINE,
-            scenarios.LOT, scenarios.q("10"), scenarios.NOW + timedelta(seconds=30),
+            "CMD-5",
+            ReservationId("RES-1"),
+            scenarios.ORDER,
+            scenarios.LINE,
+            scenarios.LOT,
+            scenarios.q("10"),
+            scenarios.NOW + timedelta(seconds=30),
         ),
     )
     assert result.snapshot.available_inventory(
@@ -140,8 +148,13 @@ def test_approved_substitution_applies_physical_quantity_ratio() -> None:
     result = simulator.simulate(
         scenarios.world(),
         ReserveInventory(
-            "CMD-6", ReservationId("RES-SUB"), scenarios.ORDER, scenarios.LINE,
-            scenarios.SUBSTITUTE_LOT, scenarios.q("3"), scenarios.NOW + timedelta(seconds=30),
+            "CMD-6",
+            ReservationId("RES-SUB"),
+            scenarios.ORDER,
+            scenarios.LINE,
+            scenarios.SUBSTITUTE_LOT,
+            scenarios.q("3"),
+            scenarios.NOW + timedelta(seconds=30),
         ),
     )
     reservation = result.snapshot.reservation(ReservationId("RES-SUB"))
@@ -163,8 +176,13 @@ def test_expired_inventory_lot_cannot_be_reserved() -> None:
         simulator.simulate(
             expired_world,
             ReserveInventory(
-                "CMD-EXPIRED", ReservationId("RES-EXPIRED"), scenarios.ORDER,
-                scenarios.LINE, scenarios.LOT, scenarios.q("1"), scenarios.NOW,
+                "CMD-EXPIRED",
+                ReservationId("RES-EXPIRED"),
+                scenarios.ORDER,
+                scenarios.LINE,
+                scenarios.LOT,
+                scenarios.q("1"),
+                scenarios.NOW,
             ),
         )
     assert exc_info.value.code == DomainViolationCode.INVALID_STATE
@@ -175,8 +193,13 @@ def test_pending_substitution_cannot_be_used() -> None:
         simulator.simulate(
             scenarios.world(SubstitutionStatus.PENDING),
             ReserveInventory(
-                "CMD-7", ReservationId("RES-NO"), scenarios.ORDER, scenarios.LINE,
-                scenarios.SUBSTITUTE_LOT, scenarios.q("1"), scenarios.NOW,
+                "CMD-7",
+                ReservationId("RES-NO"),
+                scenarios.ORDER,
+                scenarios.LINE,
+                scenarios.SUBSTITUTE_LOT,
+                scenarios.q("1"),
+                scenarios.NOW,
             ),
         )
     assert exc_info.value.code == DomainViolationCode.UNQUALIFIED_SUBSTITUTE
@@ -191,8 +214,12 @@ def test_in_flight_shipment_quantity_consumes_order_demand() -> None:
         simulator.simulate(
             initial,
             ReserveInventory(
-                "CMD-SHIP-COMMIT", ReservationId("RES-SHIP-COMMIT"),
-                scenarios.ORDER, scenarios.LINE, scenarios.LOT, scenarios.q("36"),
+                "CMD-SHIP-COMMIT",
+                ReservationId("RES-SHIP-COMMIT"),
+                scenarios.ORDER,
+                scenarios.LINE,
+                scenarios.LOT,
+                scenarios.q("36"),
                 scenarios.NOW,
             ),
         )
@@ -203,16 +230,26 @@ def test_multiple_reservations_cannot_exceed_remaining_order_demand() -> None:
     first = simulator.simulate(
         scenarios.world(),
         ReserveInventory(
-            "CMD-8A", ReservationId("RES-A"), scenarios.ORDER, scenarios.LINE,
-            scenarios.LOT, scenarios.q("25"), scenarios.NOW,
+            "CMD-8A",
+            ReservationId("RES-A"),
+            scenarios.ORDER,
+            scenarios.LINE,
+            scenarios.LOT,
+            scenarios.q("25"),
+            scenarios.NOW,
         ),
     )
     with pytest.raises(DomainViolation) as exc_info:
         simulator.simulate(
             first.snapshot,
             ReserveInventory(
-                "CMD-8B", ReservationId("RES-B"), scenarios.ORDER, scenarios.LINE,
-                scenarios.LOT, scenarios.q("20"), scenarios.NOW + timedelta(seconds=1),
+                "CMD-8B",
+                ReservationId("RES-B"),
+                scenarios.ORDER,
+                scenarios.LINE,
+                scenarios.LOT,
+                scenarios.q("20"),
+                scenarios.NOW + timedelta(seconds=1),
             ),
         )
     assert exc_info.value.code == DomainViolationCode.ORDER_QUANTITY_EXCEEDED
@@ -222,34 +259,43 @@ def test_quality_hold_blocks_reservation_and_flags_active_reservations() -> None
     reserved = simulator.simulate(
         scenarios.world(),
         ReserveInventory(
-            "CMD-9A", ReservationId("RES-Q"), scenarios.ORDER, scenarios.LINE,
-            scenarios.LOT, scenarios.q("5"), scenarios.NOW,
+            "CMD-9A",
+            ReservationId("RES-Q"),
+            scenarios.ORDER,
+            scenarios.LINE,
+            scenarios.LOT,
+            scenarios.q("5"),
+            scenarios.NOW,
         ),
     )
     held = simulator.simulate(
         reserved.snapshot,
         ApplyQualityHold(
-            "CMD-9B", scenarios.LOT, "Inspection failure",
+            "CMD-9B",
+            scenarios.LOT,
+            "Inspection failure",
             scenarios.NOW + timedelta(seconds=1),
         ),
     )
     assert (
-        held.snapshot.inventory_lot(scenarios.LOT).quality_status
-        == LotQualityStatus.QUALITY_HOLD
+        held.snapshot.inventory_lot(scenarios.LOT).quality_status == LotQualityStatus.QUALITY_HOLD
     )
     assert held.snapshot.available_inventory(
         scenarios.LOT, scenarios.NOW + timedelta(seconds=2)
     ).is_zero()
     assert any(
-        effect.type == SimulationEffectType.ACTIVE_RESERVATIONS_AT_RISK
-        for effect in held.effects
+        effect.type == SimulationEffectType.ACTIVE_RESERVATIONS_AT_RISK for effect in held.effects
     )
     with pytest.raises(DomainViolation) as exc_info:
         simulator.simulate(
             held.snapshot,
             ReserveInventory(
-                "CMD-9C", ReservationId("RES-BLOCKED"), scenarios.ORDER,
-                scenarios.LINE, scenarios.LOT, scenarios.q("1"),
+                "CMD-9C",
+                ReservationId("RES-BLOCKED"),
+                scenarios.ORDER,
+                scenarios.LINE,
+                scenarios.LOT,
+                scenarios.q("1"),
                 scenarios.NOW + timedelta(seconds=2),
             ),
         )
@@ -261,7 +307,10 @@ def test_shipment_delay_updates_eta_and_affected_orders() -> None:
     result = simulator.simulate(
         scenarios.world(),
         DelayShipment(
-            "CMD-10", scenarios.SHIPMENT, revised_eta, "Weather disruption",
+            "CMD-10",
+            scenarios.SHIPMENT,
+            revised_eta,
+            "Weather disruption",
             scenarios.NOW + timedelta(seconds=1),
         ),
     )
@@ -280,8 +329,11 @@ def test_planned_shipment_can_be_rerouted_to_supported_active_route() -> None:
     result = simulator.simulate(
         planned_world,
         RerouteShipment(
-            "CMD-REROUTE-1", scenarios.SHIPMENT, scenarios.ALTERNATIVE_ROUTE,
-            revised_eta, "Approved alternate route",
+            "CMD-REROUTE-1",
+            scenarios.SHIPMENT,
+            scenarios.ALTERNATIVE_ROUTE,
+            revised_eta,
+            "Approved alternate route",
             scenarios.NOW + timedelta(seconds=1),
         ),
     )
@@ -299,8 +351,11 @@ def test_shipment_in_transit_cannot_be_rerouted() -> None:
         simulator.simulate(
             scenarios.world(),
             RerouteShipment(
-                "CMD-REROUTE-2", scenarios.SHIPMENT, scenarios.ALTERNATIVE_ROUTE,
-                scenarios.NOW + timedelta(days=5), "Too late to reroute",
+                "CMD-REROUTE-2",
+                scenarios.SHIPMENT,
+                scenarios.ALTERNATIVE_ROUTE,
+                scenarios.NOW + timedelta(days=5),
+                "Too late to reroute",
                 scenarios.NOW + timedelta(seconds=1),
             ),
         )
@@ -310,15 +365,20 @@ def test_shipment_in_transit_cannot_be_rerouted() -> None:
 def test_reroute_rejects_eta_earlier_than_route_transit_time() -> None:
     initial = scenarios.world()
     shipment = initial.shipment(scenarios.SHIPMENT)
-    planned_world = initial.to_builder().replace_shipment(
-        replace(shipment, status=ShipmentStatus.PLANNED)
-    ).build()
+    planned_world = (
+        initial.to_builder()
+        .replace_shipment(replace(shipment, status=ShipmentStatus.PLANNED))
+        .build()
+    )
     with pytest.raises(DomainViolation) as exc_info:
         simulator.simulate(
             planned_world,
             RerouteShipment(
-                "CMD-REROUTE-3", scenarios.SHIPMENT, scenarios.ALTERNATIVE_ROUTE,
-                scenarios.NOW + timedelta(seconds=2), "Impossible ETA",
+                "CMD-REROUTE-3",
+                scenarios.SHIPMENT,
+                scenarios.ALTERNATIVE_ROUTE,
+                scenarios.NOW + timedelta(seconds=2),
+                "Impossible ETA",
                 scenarios.NOW + timedelta(seconds=1),
             ),
         )
@@ -329,8 +389,13 @@ def test_releasing_reservation_restores_inventory_availability() -> None:
     reserved = simulator.simulate(
         scenarios.world(),
         ReserveInventory(
-            "CMD-11A", ReservationId("RES-REL"), scenarios.ORDER, scenarios.LINE,
-            scenarios.LOT, scenarios.q("12"), scenarios.NOW,
+            "CMD-11A",
+            ReservationId("RES-REL"),
+            scenarios.ORDER,
+            scenarios.LINE,
+            scenarios.LOT,
+            scenarios.q("12"),
+            scenarios.NOW,
         ),
     )
     released = simulator.simulate(
@@ -342,24 +407,32 @@ def test_releasing_reservation_restores_inventory_availability() -> None:
     assert released.snapshot.available_inventory(
         scenarios.LOT, scenarios.NOW + timedelta(seconds=2)
     ) == scenarios.q("50")
-    assert released.snapshot.reservation(
-        ReservationId("RES-REL")
-    ).status == ReservationStatus.RELEASED
+    assert (
+        released.snapshot.reservation(ReservationId("RES-REL")).status == ReservationStatus.RELEASED
+    )
 
 
 def test_demand_cannot_be_reduced_below_fulfilled_reserved_and_inflight() -> None:
     reserved = simulator.simulate(
         scenarios.world(),
         ReserveInventory(
-            "CMD-12A", ReservationId("RES-DEM"), scenarios.ORDER, scenarios.LINE,
-            scenarios.LOT, scenarios.q("10"), scenarios.NOW,
+            "CMD-12A",
+            ReservationId("RES-DEM"),
+            scenarios.ORDER,
+            scenarios.LINE,
+            scenarios.LOT,
+            scenarios.q("10"),
+            scenarios.NOW,
         ),
     )
     with pytest.raises(DomainViolation) as exc_info:
         simulator.simulate(
             reserved.snapshot,
             ChangeOrderDemand(
-                "CMD-12B", scenarios.ORDER, scenarios.LINE, scenarios.q("5"),
+                "CMD-12B",
+                scenarios.ORDER,
+                scenarios.LINE,
+                scenarios.q("5"),
                 scenarios.NOW + timedelta(seconds=1),
             ),
         )
@@ -399,8 +472,13 @@ def test_disruption_observation_is_recorded_as_a_modeled_effect() -> None:
 def test_same_snapshot_and_command_produce_deterministic_result() -> None:
     initial = scenarios.world()
     command = ReserveInventory(
-        "CMD-15", ReservationId("RES-D"), scenarios.ORDER, scenarios.LINE,
-        scenarios.LOT, scenarios.q("7"), scenarios.NOW,
+        "CMD-15",
+        ReservationId("RES-D"),
+        scenarios.ORDER,
+        scenarios.LINE,
+        scenarios.LOT,
+        scenarios.q("7"),
+        scenarios.NOW,
     )
     first = simulator.simulate(initial, command)
     second = simulator.simulate(initial, command)

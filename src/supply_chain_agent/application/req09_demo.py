@@ -8,11 +8,11 @@ an explicit authenticated approval response and an authoritative world observati
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from datetime import UTC, datetime, timedelta
 import argparse
 import json
 import os
+from dataclasses import asdict, dataclass
+from datetime import timedelta
 from pathlib import Path
 
 from ..actions.contracts import (
@@ -20,7 +20,6 @@ from ..actions.contracts import (
     ActionPrincipal,
     Capability,
     CapabilityGrant,
-    ResourceReference,
 )
 from ..actions.dispatcher import ActionDispatcher, ActionRegistry, InMemoryActionExecutionLedger
 from ..actions.external import (
@@ -28,7 +27,9 @@ from ..actions.external import (
     ApplySimulationCommandInput,
     InMemorySimulationWorld,
 )
+from ..domain.common import Quantity, UnitOfMeasure
 from ..domain.identifiers import ReservationId
+from ..evaluation.fixtures import LINE, LOT, NOW, ORDER, build_reference_world
 from ..memory.common import (
     EntityReference,
     EvidenceReference,
@@ -68,28 +69,24 @@ from ..runtime.contracts import (
     ImpasseInvestigated,
     ImpasseOpened,
     ImpasseResolved,
-    InterpretationOutcome,
-    InterpretationResult,
     IntentionAction,
     IntentionGovernance,
+    InterpretationOutcome,
+    InterpretationResult,
     MetaControlAction,
     MetaControlDecision,
     ObservationDisposition,
-    PlanRevalidation,
     PlanningPrepared,
+    PlanRevalidation,
     RevalidationDisposition,
     UncertaintyReference,
-    WorkingMemoryUpdateDisposition,
     WorkingMemoryUpdated,
+    WorkingMemoryUpdateDisposition,
     WorkspaceDisposition,
     WorkspacePrepared,
 )
 from ..simulator.commands import ReserveInventory
 from .composition import FullApplicationServices, build_full_cognitive_cycle_graph
-from ..actions.external import ApplySimulationCommandInput
-from ..domain.common import Quantity, UnitOfMeasure
-from ..evaluation.fixtures import LINE, LOT, NOW, ORDER, build_reference_world
-
 
 DEMO_THREAD_ID = "req09-lost-ack-demo-thread"
 DEMO_OPERATOR_ID = "demo-operator-verified-by-host"
@@ -227,14 +224,21 @@ class _Req09DemoOperations:
         )
 
     def accept_external_evidence(self, context: CycleContext) -> EvidenceAccepted:
-        return EvidenceAccepted(EvidenceAcceptance.REJECTED, "", "No external evidence is used in this demo.")
+        return EvidenceAccepted(
+            EvidenceAcceptance.REJECTED, "", "No external evidence is used in this demo."
+        )
 
     def prepare_workspace(self, context: CycleContext) -> WorkspacePrepared:
-        return WorkspacePrepared(WorkspaceDisposition.ADMITTED, "workspace-req09-v1", "One scoped candidate admitted.")
+        return WorkspacePrepared(
+            WorkspaceDisposition.ADMITTED, "workspace-req09-v1", "One scoped candidate admitted."
+        )
 
     def propose_candidates(self, context: CycleContext) -> PlanningPrepared:
         return PlanningPrepared(
-            "COT_SEQUENTIAL", "planner-session-req09-v1", DEMO_CANDIDATE_SET_ID, 1,
+            "COT_SEQUENTIAL",
+            "planner-session-req09-v1",
+            DEMO_CANDIDATE_SET_ID,
+            1,
             "COMPLETED:one deterministic candidate",
         )
 
@@ -242,38 +246,55 @@ class _Req09DemoOperations:
         return CandidateEvaluation(
             EvaluationDisposition.SELECTED,
             DEMO_CANDIDATE_ID,
-            "Five units are available in the current simulator snapshot; proposal remains non-authoritative.",
+            (
+                "Five units are available in the current simulator snapshot; "
+                "proposal remains non-authoritative."
+            ),
         )
 
     def open_impasse(self, context: CycleContext) -> ImpasseOpened:
         return ImpasseOpened("req09-unused-impasse", "Unexpected REQ-09 impasse")
 
     def investigate_impasse(self, context: CycleContext) -> ImpasseInvestigated:
-        return ImpasseInvestigated("req09-unused-investigation", "No impasse investigation is needed.")
+        return ImpasseInvestigated(
+            "req09-unused-investigation", "No impasse investigation is needed."
+        )
 
     def validate_impasse_return(self, context: CycleContext) -> ImpasseResolved:
-        return ImpasseResolved(ImpasseDisposition.UNRESOLVED, "", "REQ-09 does not use B2 recovery.")
+        return ImpasseResolved(
+            ImpasseDisposition.UNRESOLVED, "", "REQ-09 does not use B2 recovery."
+        )
 
     def govern_intention(self, context: CycleContext) -> IntentionGovernance:
         return IntentionGovernance(
             IntentionAction.CONTINUE,
             DEMO_INTENTION_ID,
             1,
-            "Continue the existing reservation objective without changing its identity or fingerprint.",
+            (
+                "Continue the existing reservation objective without changing its "
+                "identity or fingerprint."
+            ),
             "COT_SEQUENTIAL",
             "planner-result-req09",
             DEMO_OBJECTIVE_FINGERPRINT,
         )
 
     def govern_meta_control(self, context: CycleContext) -> MetaControlDecision:
-        return MetaControlDecision(MetaControlAction.CONTINUE, "Compute budget is within bounds.", 0.10)
+        return MetaControlDecision(
+            MetaControlAction.CONTINUE, "Compute budget is within bounds.", 0.10
+        )
 
     def resolve_human_control(self, context: CycleContext):
         raise RuntimeError("REQ-09 uses candidate approval, not a human-control interruption")
 
     def prepare_authorization(self, context: CycleContext) -> AuthorizationPrepared:
-        if context.selected_candidate_id != DEMO_CANDIDATE_ID or context.candidate_set_id != DEMO_CANDIDATE_SET_ID:
-            return AuthorizationPrepared(AuthorizationDisposition.DENIED, False, "", "Candidate binding mismatch.")
+        if (
+            context.selected_candidate_id != DEMO_CANDIDATE_ID
+            or context.candidate_set_id != DEMO_CANDIDATE_SET_ID
+        ):
+            return AuthorizationPrepared(
+                AuthorizationDisposition.DENIED, False, "", "Candidate binding mismatch."
+            )
         return AuthorizationPrepared(
             AuthorizationDisposition.REQUIRES_APPROVAL,
             True,
@@ -282,7 +303,10 @@ class _Req09DemoOperations:
         )
 
     def resolve_approval(self, context: CycleContext) -> ApprovalResolved:
-        if context.approval_response_id != DEMO_APPROVAL_RESPONSE or context.approver_id != DEMO_OPERATOR_ID:
+        if (
+            context.approval_response_id != DEMO_APPROVAL_RESPONSE
+            or context.approver_id != DEMO_OPERATOR_ID
+        ):
             return ApprovalResolved(
                 ApprovalDisposition.INVALID,
                 context.approval_id,
@@ -292,7 +316,10 @@ class _Req09DemoOperations:
                 context.intention_version,
                 context.approver_id,
                 "",
-                "Host approval response or authenticated actor does not match the demonstration contract.",
+                (
+                    "Host approval response or authenticated actor does not match the "
+                    "demonstration contract."
+                ),
             )
         return ApprovalResolved(
             ApprovalDisposition.APPROVED,
@@ -303,7 +330,10 @@ class _Req09DemoOperations:
             1,
             DEMO_OPERATOR_ID,
             "host-approval-evidence-req09",
-            "The demo host authenticated the operator and approved this exact candidate and intention version.",
+            (
+                "The demo host authenticated the operator and approved this exact "
+                "candidate and intention version."
+            ),
         )
 
     def revalidate_plan(self, context: CycleContext) -> PlanRevalidation:
@@ -313,8 +343,13 @@ class _Req09DemoOperations:
             or context.selected_candidate_id != DEMO_CANDIDATE_ID
             or self.world.current_snapshot.version != 0
         ):
-            return PlanRevalidation(RevalidationDisposition.STALE, "Approval, candidate or simulator version is stale.")
-        return PlanRevalidation(RevalidationDisposition.VALID, "Exact approval binding and simulator version revalidated.")
+            return PlanRevalidation(
+                RevalidationDisposition.STALE, "Approval, candidate or simulator version is stale."
+            )
+        return PlanRevalidation(
+            RevalidationDisposition.VALID,
+            "Exact approval binding and simulator version revalidated.",
+        )
 
     def execute_authorized_candidate(self, context: CycleContext):
         from ..runtime.contracts import AuthorizedExecution
@@ -328,7 +363,9 @@ class _Req09DemoOperations:
             self.action_input,
         )
         if result.status.value != "SUCCEEDED" or result.receipt is None:
-            raise RuntimeError(f"simulated authorized action did not succeed: {result.status.value}")
+            raise RuntimeError(
+                f"simulated authorized action did not succeed: {result.status.value}"
+            )
         self.applied_effects += 1
         self.last_operation_id = result.receipt.operation_id
         self.last_result_reference = result.receipt.result_reference or ""
@@ -351,7 +388,10 @@ class _Req09DemoOperations:
                 ObservationDisposition.NOT_VERIFIED,
                 "observation-req09-v1",
                 "evidence-set-req09-observation-v1",
-                "The authoritative simulator snapshot does not contain the expected active reservation.",
+                (
+                    "The authoritative simulator snapshot does not contain the expected "
+                    "active reservation."
+                ),
             )
         if reservation.fulfillment_quantity != _quantity("5"):
             self.observation_disposition = ObservationDisposition.NOT_VERIFIED.value
@@ -366,7 +406,10 @@ class _Req09DemoOperations:
             ObservationDisposition.OBJECTIVE_SATISFIED,
             "observation-req09-v1",
             "evidence-set-req09-observation-v1",
-            "The authoritative simulator snapshot confirms exactly one active five-unit reservation.",
+            (
+                "The authoritative simulator snapshot confirms exactly one active "
+                "five-unit reservation."
+            ),
         )
 
     def update_working_memory_from_observation(
@@ -396,7 +439,9 @@ class _Req09DemoOperations:
                 f"Working-memory observation projection failed: {type(exc).__name__}",
             )
 
-    def update_working_memory_from_stored_observation(self, context: CycleContext) -> WorkingMemoryUpdated:
+    def update_working_memory_from_stored_observation(
+        self, context: CycleContext
+    ) -> WorkingMemoryUpdated:
         return WorkingMemoryUpdated(
             WorkingMemoryUpdateDisposition.FAILED,
             "",
@@ -414,16 +459,38 @@ class _Req09DemoOperations:
         episode = self.episodes.record_idempotent(
             self.scope,
             "REQ-09 simulated reservation with lost acknowledgement",
-            "A five-unit reservation was applied once, its acknowledgement was lost, and the simulator snapshot verified the resulting reservation.",
+            (
+                "A five-unit reservation was applied once, its acknowledgement was "
+                "lost, and the simulator snapshot verified the resulting "
+                "reservation."
+            ),
             EpisodeOutcome.SUCCESS,
             DEMO_AS_OF,
             completed,
             recorded,
-            (EntityReference("customer-order", str(ORDER)), EntityReference("inventory-lot", str(LOT))),
             (
-                EpisodeEvent("ACTION_APPLIED", "The simulator accepted one reservation command.", DEMO_AS_OF + timedelta(minutes=3), evidence[:1]),
-                EpisodeEvent("ACKNOWLEDGEMENT_LOST", "The client did not receive the successful dispatch response.", DEMO_AS_OF + timedelta(minutes=3, seconds=1), ()),
-                EpisodeEvent("OUTCOME_RECONCILED", "The authoritative snapshot confirmed one active reservation.", completed, evidence[1:]),
+                EntityReference("customer-order", str(ORDER)),
+                EntityReference("inventory-lot", str(LOT)),
+            ),
+            (
+                EpisodeEvent(
+                    "ACTION_APPLIED",
+                    "The simulator accepted one reservation command.",
+                    DEMO_AS_OF + timedelta(minutes=3),
+                    evidence[:1],
+                ),
+                EpisodeEvent(
+                    "ACKNOWLEDGEMENT_LOST",
+                    "The client did not receive the successful dispatch response.",
+                    DEMO_AS_OF + timedelta(minutes=3, seconds=1),
+                    (),
+                ),
+                EpisodeEvent(
+                    "OUTCOME_RECONCILED",
+                    "The authoritative snapshot confirmed one active reservation.",
+                    completed,
+                    evidence[1:],
+                ),
             ),
             evidence,
             Provenance(
@@ -444,7 +511,9 @@ class _Req09DemoOperations:
         self.escalations.append(reason)
 
 
-def run_req09_full_graph_demo(*, checkpointer=None, thread_id: str = DEMO_THREAD_ID) -> Req09DemoResult:
+def run_req09_full_graph_demo(
+    *, checkpointer=None, thread_id: str = DEMO_THREAD_ID
+) -> Req09DemoResult:
     """Execute REQ-09 through approval and lost-ack reconciliation.
 
     A caller may inject a PostgreSQL checkpointer for integration testing. The default
@@ -468,16 +537,22 @@ def run_req09_full_graph_demo(*, checkpointer=None, thread_id: str = DEMO_THREAD
         memory_scope_id=operations.scope.value,
         request="Reserve five fulfillment units from the primary inventory lot for order SO-100.",
     )
-    state.update({
-        "intention_id": DEMO_INTENTION_ID,
-        "intention_version": 1,
-        "planning_method_id": "COT_SEQUENTIAL",
-        "planning_candidate_plan_reference": "planner-result-req09",
-        "intention_objective_fingerprint": DEMO_OBJECTIVE_FINGERPRINT,
-    })
+    state.update(
+        {
+            "intention_id": DEMO_INTENTION_ID,
+            "intention_version": 1,
+            "planning_method_id": "COT_SEQUENTIAL",
+            "planning_candidate_plan_reference": "planner-result-req09",
+            "intention_objective_fingerprint": DEMO_OBJECTIVE_FINGERPRINT,
+        }
+    )
     paused = graph.invoke(state, {"configurable": {"thread_id": thread_id}})
     interrupts = paused.get("__interrupt__", ())
-    if not interrupts or operations.dispatch_attempts != 0 or operations.world.current_snapshot.version != 0:
+    if (
+        not interrupts
+        or operations.dispatch_attempts != 0
+        or operations.world.current_snapshot.version != 0
+    ):
         raise RuntimeError("REQ-09 did not pause before any simulated effect")
     completed = resume_cycle(
         graph,
@@ -489,7 +564,8 @@ def run_req09_full_graph_demo(*, checkpointer=None, thread_id: str = DEMO_THREAD
     )
     reservation = operations.world.current_snapshot.reservations.get(DEMO_RESERVATION_ID)
     active_count = sum(
-        1 for item in operations.world.current_snapshot.reservations.values()
+        1
+        for item in operations.world.current_snapshot.reservations.values()
         if item.status.value == "ACTIVE" and item.id == DEMO_RESERVATION_ID
     )
     episode = operations.episodes.load(operations.last_episode_id)
@@ -524,9 +600,13 @@ def run_req09_full_graph_demo(*, checkpointer=None, thread_id: str = DEMO_THREAD
     if result.dispatch_attempts != 1 or result.applied_effects != 1:
         raise RuntimeError("REQ-09 duplicated or omitted the simulated effect")
     if result.observation_disposition != ObservationDisposition.OBJECTIVE_SATISFIED.value:
-        raise RuntimeError("REQ-09 lost acknowledgement was not reconciled against the authoritative snapshot")
+        raise RuntimeError(
+            "REQ-09 lost acknowledgement was not reconciled against the authoritative snapshot"
+        )
     if result.episode_status != EpisodeStatus.RECORDED.value:
-        raise RuntimeError("REQ-09 must leave its outcome episode unverified pending independent review")
+        raise RuntimeError(
+            "REQ-09 must leave its outcome episode unverified pending independent review"
+        )
     return result
 
 
@@ -549,7 +629,9 @@ class _DemoDecisionServices:
 
 
 class _DemoLifecycleServices:
-    def __init__(self, operations: _Req09DemoOperations, decision_services: _DemoDecisionServices) -> None:
+    def __init__(
+        self, operations: _Req09DemoOperations, decision_services: _DemoDecisionServices
+    ) -> None:
         self.decision_services = decision_services
         self.resource_budget_guard = decision_services.resource_budget_guard
         self._operations = operations
@@ -585,7 +667,9 @@ def write_req09_evidence(
         or result.observation_disposition != ObservationDisposition.OBJECTIVE_SATISFIED.value
         or result.episode_status != EpisodeStatus.RECORDED.value
     ):
-        raise ValueError("REQ-09 result does not satisfy the walkthrough's required safety invariants")
+        raise ValueError(
+            "REQ-09 result does not satisfy the walkthrough's required safety invariants"
+        )
     target = Path(output)
     target.parent.mkdir(parents=True, exist_ok=True)
     document = {
@@ -618,8 +702,10 @@ def write_req09_evidence(
         },
         "result": asdict(result),
         "evidence_limit": (
-            "This is one deterministic simulated lifecycle walkthrough. It is not evidence of live ERP/WMS "
-            "integration, production authorization, real supplier/carrier effects, statistical reliability, "
+            "This is one deterministic simulated lifecycle walkthrough. It is "
+            "not evidence of live ERP/WMS "
+            "integration, production authorization, real supplier/carrier "
+            "effects, statistical reliability, "
             "or downstream business fulfillment."
         ),
     }
@@ -628,7 +714,9 @@ def write_req09_evidence(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run the deterministic REQ-09 full-graph walkthrough")
+    parser = argparse.ArgumentParser(
+        description="Run the deterministic REQ-09 full-graph walkthrough"
+    )
     parser.add_argument("--output", type=Path, default=Path("build/req09-full-graph.json"))
     parser.add_argument(
         "--source-revision", default=os.environ.get("GITHUB_SHA", "UNPINNED_WORKTREE")
@@ -639,7 +727,8 @@ def main(argv: list[str] | None = None) -> int:
     print(
         "REQ-09 full-graph demonstration completed: "
         f"status={result.decision_status}; paused_before_approval={result.paused_before_approval}; "
-        f"world_version={result.final_world_version}; dispatch_attempts={result.dispatch_attempts}; "
+        f"world_version={result.final_world_version}; "
+        f"dispatch_attempts={result.dispatch_attempts}; "
         f"applied_effects={result.applied_effects}; observation={result.observation_disposition}; "
         f"episode_status={result.episode_status}; evidence={evidence_path}"
     )

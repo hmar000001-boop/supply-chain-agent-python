@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 from time import perf_counter
 
 from .contracts import (
@@ -52,10 +52,11 @@ class _Node:
 class MctsSearchPlanner:
     id = PlannerId.RAP_INSPIRED_MCTS
 
-    def __init__(self, world_model: PlanningWorldModel,
-                 parameters: MctsParameters = MctsParameters()) -> None:
+    def __init__(
+        self, world_model: PlanningWorldModel, parameters: MctsParameters | None = None
+    ) -> None:
         self._world_model = world_model
-        self._parameters = parameters
+        self._parameters = parameters if parameters is not None else MctsParameters()
 
     def plan(self, request: PlanningRequest) -> PlanningResult:
         started = perf_counter()
@@ -70,17 +71,30 @@ class MctsSearchPlanner:
         root_actions = self._world_model.available_actions(request, root_state)
         if not root_actions:
             return PlanningResult(
-                self.id, (), PlannerTerminationReason.NO_AVAILABLE_ACTIONS,
+                self.id,
+                (),
+                PlannerTerminationReason.NO_AVAILABLE_ACTIONS,
                 PlanningStatistics(elapsed_seconds=perf_counter() - started),
-                "No domain-grounded action is available; no rollout budget was spent.", (),
+                "No domain-grounded action is available; no rollout budget was spent.",
+                (),
             )
 
         while rollouts < request.budget.max_rollouts:
-            if self._expired(request, started) or expansions >= request.budget.max_expansions or evaluations >= request.budget.max_evaluations:
+            if (
+                self._expired(request, started)
+                or expansions >= request.budget.max_expansions
+                or evaluations >= request.budget.max_evaluations
+            ):
                 reason = PlannerTerminationReason.SEARCH_BUDGET_EXHAUSTED
                 break
-            selected, selection_expansions, selection_pruned, budget_exhausted = self._select_and_expand(
-                request, root, nodes, randomizer, request.budget.max_expansions - expansions,
+            selected, selection_expansions, selection_pruned, budget_exhausted = (
+                self._select_and_expand(
+                    request,
+                    root,
+                    nodes,
+                    randomizer,
+                    request.budget.max_expansions - expansions,
+                )
             )
             expansions += selection_expansions
             pruned += selection_pruned
@@ -94,7 +108,10 @@ class MctsSearchPlanner:
                 break
             rollout_state = selected.state
             rollout_steps = 0
-            while rollout_steps < self._parameters.rollout_depth and rollout_state.depth < request.budget.max_depth:
+            while (
+                rollout_steps < self._parameters.rollout_depth
+                and rollout_state.depth < request.budget.max_depth
+            ):
                 available = self._world_model.available_actions(request, rollout_state)
                 if not available:
                     break
@@ -118,9 +135,14 @@ class MctsSearchPlanner:
             reward = evaluation.score if evaluation.feasible and rollout_state.action_path else 0.0
             if evaluation.feasible and rollout_state.action_path:
                 candidate = build_candidate(
-                    request, rollout_state,
-                    "Seeded MCTS-inspired rollout evaluated against deterministic simulator transitions.",
-                    self._world_model, evaluation,
+                    request,
+                    rollout_state,
+                    (
+                        "Seeded MCTS-inspired rollout evaluated against deterministic simulator "
+                        "transitions."
+                    ),
+                    self._world_model,
+                    evaluation,
                 )
                 if candidate is not None:
                     candidates[candidate.candidate_id] = candidate
@@ -135,27 +157,49 @@ class MctsSearchPlanner:
 
         if not candidates and reason == PlannerTerminationReason.COMPLETED:
             reason = PlannerTerminationReason.NO_FEASIBLE_CANDIDATES
-        ordered = tuple(sorted(candidates.values(), key=lambda item: (-item.evaluation.score, item.candidate_id))[:request.budget.max_candidates])
+        ordered = tuple(
+            sorted(
+                candidates.values(), key=lambda item: (-item.evaluation.score, item.candidate_id)
+            )[: request.budget.max_candidates]
+        )
         trace = tuple(
             PlannerTraceNode(
-                node.node_id, node.parent.node_id if node.parent else None,
-                node.incoming_action_id, node.state.depth,
-                node.mean_reward, node.visits,
+                node.node_id,
+                node.parent.node_id if node.parent else None,
+                node.incoming_action_id,
+                node.state.depth,
+                node.mean_reward,
+                node.visits,
                 "EXPANDED" if node.children else "OPEN",
                 tuple(child.node_id for child in node.children),
             )
-            for node in sorted(nodes.values(), key=lambda current: (current.state.depth, current.node_id))
+            for node in sorted(
+                nodes.values(), key=lambda current: (current.state.depth, current.node_id)
+            )
         )
-        stats = PlanningStatistics(expansions, evaluations, 0, rollouts, pruned, backtracks,
-                                   perf_counter() - started)
+        stats = PlanningStatistics(
+            expansions, evaluations, 0, rollouts, pruned, backtracks, perf_counter() - started
+        )
         return PlanningResult(
-            self.id, ordered, reason, stats,
-            "RAP-inspired, domain-grounded MCTS adaptation (not a faithful RAP reproduction): seeded action expansion, UCT selection, bounded rollouts and reward backpropagation. The simulator determines modeled world transitions.",
+            self.id,
+            ordered,
+            reason,
+            stats,
+            (
+                "RAP-inspired, domain-grounded MCTS adaptation (not a faithful RAP reproduction): "
+                "seeded action expansion, UCT selection, bounded rollouts and reward "
+                "backpropagation. The simulator determines modeled world transitions."
+            ),
             trace,
         )
 
     def _select_and_expand(
-        self, request, root, nodes, randomizer, expansion_budget: int,
+        self,
+        request,
+        root,
+        nodes,
+        randomizer,
+        expansion_budget: int,
     ) -> tuple[_Node | None, int, int, bool]:
         """Select one node and account for every attempted state expansion.
 
@@ -170,13 +214,16 @@ class MctsSearchPlanner:
                 return current, expansions, pruned, False
             available = self._world_model.available_actions(request, current.state)
             untried = [
-                action for action in available
+                action
+                for action in available
                 if action.planning_action_id not in current.attempted_action_ids
             ]
             if untried:
                 if expansions >= expansion_budget:
                     return None, expansions, pruned, True
-                action = randomizer.choice(sorted(untried, key=lambda item: item.planning_action_id))
+                action = randomizer.choice(
+                    sorted(untried, key=lambda item: item.planning_action_id)
+                )
                 current.attempted_action_ids.add(action.planning_action_id)
                 expansions += 1
                 next_state = self._world_model.apply(request, current.state, action)
@@ -195,8 +242,10 @@ class MctsSearchPlanner:
             current = max(
                 current.children,
                 key=lambda child: (
-                    float("inf") if child.visits == 0 else
-                    child.mean_reward + self._parameters.exploration_coefficient
+                    float("inf")
+                    if child.visits == 0
+                    else child.mean_reward
+                    + self._parameters.exploration_coefficient
                     * math.sqrt(math.log(max(1, current.visits)) / child.visits),
                     child.node_id,
                 ),
@@ -212,5 +261,7 @@ class MctsSearchPlanner:
 
     @staticmethod
     def _expired(request: PlanningRequest, started: float) -> bool:
-        return (perf_counter() - started >= request.budget.max_runtime.total_seconds()
-                or datetime.now(timezone.utc) >= request.budget.deadline)
+        return (
+            perf_counter() - started >= request.budget.max_runtime.total_seconds()
+            or datetime.now(UTC) >= request.budget.deadline
+        )

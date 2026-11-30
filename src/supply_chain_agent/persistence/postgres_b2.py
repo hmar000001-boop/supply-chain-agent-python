@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..memory.common import MemoryScopeId
 from ..mechanisms.b2 import ImpasseResolutionCase
+from ..memory.common import MemoryScopeId
 from .codec import dumps, loads
 from .errors import PersistenceConflict, ScopeMismatchError
 
@@ -21,7 +21,11 @@ class PostgresImpasseCaseRepository:
         self._check_scope(case)
         if case.version != 0:
             raise ValueError("new B2 impasse case must start at version zero")
-        with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
+        with (
+            self._pool.connection() as connection,
+            connection.transaction(),
+            connection.cursor() as cursor,
+        ):
             cursor.execute(
                 """INSERT INTO b2_impasse_case
                    (scope_id,case_id,execution_id,parent_request_id,parent_working_memory_version,
@@ -50,8 +54,14 @@ class PostgresImpasseCaseRepository:
     ) -> bool:
         self._check_scope(replacement)
         if replacement.id != case_id or replacement.version != expected_version + 1:
-            raise ValueError("B2 case update must preserve identity and advance exactly one version")
-        with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
+            raise ValueError(
+                "B2 case update must preserve identity and advance exactly one version"
+            )
+        with (
+            self._pool.connection() as connection,
+            connection.transaction(),
+            connection.cursor() as cursor,
+        ):
             cursor.execute(
                 """UPDATE b2_impasse_case
                    SET status=%s,version=%s,payload=%s::jsonb

@@ -8,8 +8,8 @@ from .commands import (
     RecordDisruption,
     ReduceSupplierCapacity,
     ReleaseReservation,
-    ReserveInventory,
     RerouteShipment,
+    ReserveInventory,
 )
 from .effects import SimulationEffect, SimulationEffectType
 from .engine import SupplyChainSimulator

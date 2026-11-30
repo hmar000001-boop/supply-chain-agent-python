@@ -2,6 +2,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
+from tests.support import scenarios
 
 from supply_chain_agent.domain import (
     DomainViolation,
@@ -9,7 +10,6 @@ from supply_chain_agent.domain import (
     ShipmentLine,
     ShipmentStatus,
 )
-from tests.support import scenarios
 
 
 def test_approved_substitute_shipment_counts_required_product_fulfillment() -> None:

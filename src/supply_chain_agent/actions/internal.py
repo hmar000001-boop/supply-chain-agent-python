@@ -17,7 +17,7 @@ from ..memory.common import (
     require_text,
 )
 from ..memory.episodic import Episode, EpisodeEvent, EpisodeOutcome, EpisodicMemoryService
-from ..memory.procedural import ProcedureStatus, ProcedureVersion, ProceduralMemoryService
+from ..memory.procedural import ProceduralMemoryService, ProcedureStatus, ProcedureVersion
 from ..memory.retrieval import MemoryRetrievalQuery, MemoryRetrievalResult, MemoryRetrievalService
 from ..memory.semantic import FactStatus, SemanticFact, SemanticMemoryService
 from ..memory.working import MemoryValue, WorkingMemoryService, WorkingMemorySnapshot
@@ -48,10 +48,13 @@ class PutWorkingMemoryInput:
 
 class PutWorkingMemoryHandler:
     descriptor = ActionDescriptor(
-        ActionId("memory.working.put"), "Update working memory",
+        ActionId("memory.working.put"),
+        "Update working memory",
         "Write one typed working-memory slot using optimistic version control.",
-        ActionCategory.INTERNAL, ActionEffect.INTERNAL_WRITE,
-        Capability.MEMORY_UPDATE_WORKING, True,
+        ActionCategory.INTERNAL,
+        ActionEffect.INTERNAL_WRITE,
+        Capability.MEMORY_UPDATE_WORKING,
+        True,
     )
     input_type = PutWorkingMemoryInput
     output_type = WorkingMemorySnapshot
@@ -63,19 +66,33 @@ class PutWorkingMemoryHandler:
         current = self._service.load(value.working_memory_id)
         return frozenset({ResourceReference("memory-scope", current.scope_id.value)})
 
-    def precondition(self, context: ActionContext, value: PutWorkingMemoryInput) -> PreconditionCheck:
+    def precondition(
+        self, context: ActionContext, value: PutWorkingMemoryInput
+    ) -> PreconditionCheck:
         current = self._service.load(value.working_memory_id)
         if current.scope_id.value != value.scope_id:
-            return PreconditionCheck.reject("SCOPE_MISMATCH", "working memory belongs to another scope")
+            return PreconditionCheck.reject(
+                "SCOPE_MISMATCH", "working memory belongs to another scope"
+            )
         if current.version != value.expected_version:
-            return PreconditionCheck.reject("STALE_MEMORY_VERSION", "working-memory version changed")
+            return PreconditionCheck.reject(
+                "STALE_MEMORY_VERSION", "working-memory version changed"
+            )
         if current.expires_at <= context.now:
             return PreconditionCheck.reject("MEMORY_EXPIRED", "working memory has expired")
         return PreconditionCheck.pass_()
 
-    def execute(self, context: ActionContext, value: PutWorkingMemoryInput) -> WorkingMemorySnapshot:
-        return self._service.put(value.working_memory_id, value.expected_version, value.key,
-                                 value.value, value.evidence, context.now)
+    def execute(
+        self, context: ActionContext, value: PutWorkingMemoryInput
+    ) -> WorkingMemorySnapshot:
+        return self._service.put(
+            value.working_memory_id,
+            value.expected_version,
+            value.key,
+            value.value,
+            value.evidence,
+            context.now,
+        )
 
     def fingerprint(self, value: PutWorkingMemoryInput) -> str:
         return canonical_fingerprint(value)
@@ -91,9 +108,12 @@ class RetrieveMemoryInput:
 
 class RetrieveMemoryHandler:
     descriptor = ActionDescriptor(
-        ActionId("memory.retrieve"), "Retrieve CoALA memory",
+        ActionId("memory.retrieve"),
+        "Retrieve CoALA memory",
         "Perform exact retrieval from the four memory stores; no B1 scoring is applied.",
-        ActionCategory.INTERNAL, ActionEffect.READ_ONLY, Capability.MEMORY_RETRIEVE,
+        ActionCategory.INTERNAL,
+        ActionEffect.READ_ONLY,
+        Capability.MEMORY_RETRIEVE,
     )
     input_type = RetrieveMemoryInput
     output_type = MemoryRetrievalResult
@@ -114,8 +134,11 @@ class RetrieveMemoryHandler:
         return canonical_fingerprint(value)
 
     def result_reference(self, output: MemoryRetrievalResult) -> str:
-        counts = (len(output.verified_episodes), len(output.active_semantic_facts),
-                  len(output.active_procedures))
+        counts = (
+            len(output.verified_episodes),
+            len(output.active_semantic_facts),
+            len(output.active_procedures),
+        )
         return f"memory-retrieval:episodes={counts[0]}:facts={counts[1]}:procedures={counts[2]}"
 
 
@@ -165,12 +188,16 @@ class ReasoningAssessment:
         if len(self.summary) > 4_000:
             raise ValueError("reasoning summary exceeds 4000 characters")
         for name in ("findings", "hypotheses", "assumptions", "information_gaps"):
-            values = tuple(dict.fromkeys(require_text(item, f"{name} item") for item in getattr(self, name)))
+            values = tuple(
+                dict.fromkeys(require_text(item, f"{name} item") for item in getattr(self, name))
+            )
             if len(values) > 50 or any(len(item) > 1_000 for item in values):
                 raise ValueError(f"{name} exceeds its item/length bound")
             object.__setattr__(self, name, values)
         object.__setattr__(self, "cited_evidence", tuple(self.cited_evidence))
-        if len(self.cited_evidence) > 200 or len(set(self.cited_evidence)) != len(self.cited_evidence):
+        if len(self.cited_evidence) > 200 or len(set(self.cited_evidence)) != len(
+            self.cited_evidence
+        ):
             raise ValueError("reasoning citations must be unique and contain at most 200 items")
         if isinstance(self.confidence, ReasoningConfidence):
             pass
@@ -179,7 +206,9 @@ class ReasoningAssessment:
                 raise ValueError("numeric reasoning confidence must be in [0,1]")
         else:
             raise TypeError("confidence must be a ReasoningConfidence or a legacy numeric score")
-        rationale = self.concise_rationale.strip() if isinstance(self.concise_rationale, str) else ""
+        rationale = (
+            self.concise_rationale.strip() if isinstance(self.concise_rationale, str) else ""
+        )
         object.__setattr__(self, "concise_rationale", rationale or self.summary)
         if len(self.concise_rationale) > 2_000:
             raise ValueError("concise rationale exceeds 2000 characters")
@@ -193,9 +222,12 @@ class ReasoningProvider(Protocol):
 
 class ReasoningActionHandler:
     descriptor = ActionDescriptor(
-        ActionId("reasoning.assess"), "Assess supplied evidence",
+        ActionId("reasoning.assess"),
+        "Assess supplied evidence",
         "Call a bounded model-facing reasoning provider; returned claims remain proposals.",
-        ActionCategory.INTERNAL, ActionEffect.READ_ONLY, Capability.REASONING_INVOKE,
+        ActionCategory.INTERNAL,
+        ActionEffect.READ_ONLY,
+        Capability.REASONING_INVOKE,
     )
     input_type = ReasoningRequest
     output_type = ReasoningAssessment
@@ -212,14 +244,22 @@ class ReasoningActionHandler:
     def execute(self, context: ActionContext, value: ReasoningRequest) -> ReasoningAssessment:
         assessment = self._provider.assess(value)
         if not isinstance(assessment, ReasoningAssessment):
-            raise ActionExecutionError(ActionFailureCode.INVALID_INPUT,
-                                       "reasoning provider returned an invalid assessment")
-        if len(assessment.summary) > value.max_summary_characters or len(assessment.findings) > value.max_findings:
-            raise ActionExecutionError(ActionFailureCode.INVALID_INPUT,
-                                       "reasoning provider exceeded the requested output bounds")
+            raise ActionExecutionError(
+                ActionFailureCode.INVALID_INPUT, "reasoning provider returned an invalid assessment"
+            )
+        if (
+            len(assessment.summary) > value.max_summary_characters
+            or len(assessment.findings) > value.max_findings
+        ):
+            raise ActionExecutionError(
+                ActionFailureCode.INVALID_INPUT,
+                "reasoning provider exceeded the requested output bounds",
+            )
         if not set(assessment.cited_evidence).issubset(set(value.evidence)):
-            raise ActionExecutionError(ActionFailureCode.INVALID_INPUT,
-                                       "reasoning provider cited evidence not supplied by the caller")
+            raise ActionExecutionError(
+                ActionFailureCode.INVALID_INPUT,
+                "reasoning provider cited evidence not supplied by the caller",
+            )
         return assessment
 
     def fingerprint(self, value: ReasoningRequest) -> str:
@@ -254,9 +294,14 @@ class RecordEpisodeInput:
             raise TypeError("provenance_source must be a ProvenanceSource")
         object.__setattr__(self, "title", require_text(self.title, "title"))
         object.__setattr__(self, "summary", require_text(self.summary, "summary"))
-        object.__setattr__(self, "provenance_source_id", require_text(
-            self.provenance_source_id, "provenance_source_id",
-        ))
+        object.__setattr__(
+            self,
+            "provenance_source_id",
+            require_text(
+                self.provenance_source_id,
+                "provenance_source_id",
+            ),
+        )
         require_aware(self.started_at, "started_at")
         require_aware(self.completed_at, "completed_at")
         require_aware(self.observed_at, "observed_at")
@@ -280,15 +325,20 @@ class RecordEpisodeHandler:
     """Append an unverified experience; this action cannot verify its own episode."""
 
     descriptor = ActionDescriptor(
-        ActionId("coala.memory.episode.record"), "Record an episode",
+        ActionId("coala.memory.episode.record"),
+        "Record an episode",
         "Append an unverified experience with explicit provenance and evidence.",
-        ActionCategory.INTERNAL, ActionEffect.INTERNAL_WRITE,
-        Capability.MEMORY_RECORD_EPISODE, True,
+        ActionCategory.INTERNAL,
+        ActionEffect.INTERNAL_WRITE,
+        Capability.MEMORY_RECORD_EPISODE,
+        True,
     )
     input_type = RecordEpisodeInput
     output_type = Episode
 
-    def __init__(self, service: EpisodicMemoryService, bound_scope: MemoryScopeId | None = None) -> None:
+    def __init__(
+        self, service: EpisodicMemoryService, bound_scope: MemoryScopeId | None = None
+    ) -> None:
         if bound_scope is not None and not isinstance(bound_scope, MemoryScopeId):
             raise TypeError("bound_scope must be a MemoryScopeId")
         self._service = service
@@ -300,23 +350,37 @@ class RecordEpisodeHandler:
     def precondition(self, context: ActionContext, value: RecordEpisodeInput) -> PreconditionCheck:
         if self._bound_scope is not None and value.scope_id != self._bound_scope:
             return PreconditionCheck.reject(
-                "MEMORY_SCOPE_MISMATCH", "episode record is outside the host-bound memory scope",
+                "MEMORY_SCOPE_MISMATCH",
+                "episode record is outside the host-bound memory scope",
             )
         if context.now < value.completed_at or context.now < value.observed_at:
             return PreconditionCheck.reject(
-                "EPISODE_TIME_IN_FUTURE", "episode completion and evidence observation must precede recording",
+                "EPISODE_TIME_IN_FUTURE",
+                "episode completion and evidence observation must precede recording",
             )
         return PreconditionCheck.pass_()
 
     def execute(self, context: ActionContext, value: RecordEpisodeInput) -> Episode:
         provenance = Provenance(
-            value.provenance_source, value.provenance_source_id, value.observed_at,
-            context.now, value.source_version,
+            value.provenance_source,
+            value.provenance_source_id,
+            value.observed_at,
+            context.now,
+            value.source_version,
         )
         return self._service.record(
-            value.scope_id, value.title, value.summary, value.outcome,
-            value.started_at, value.completed_at, context.now, value.entities, value.events,
-            value.evidence, provenance, context.idempotency_key,
+            value.scope_id,
+            value.title,
+            value.summary,
+            value.outcome,
+            value.started_at,
+            value.completed_at,
+            context.now,
+            value.entities,
+            value.events,
+            value.evidence,
+            provenance,
+            context.idempotency_key,
         )
 
     def fingerprint(self, value: RecordEpisodeInput) -> str:
@@ -339,15 +403,20 @@ class ProposeSemanticFactHandler:
     """Store proposed knowledge without granting it trusted/active status."""
 
     descriptor = ActionDescriptor(
-        ActionId("coala.memory.semantic.propose"), "Propose semantic knowledge",
+        ActionId("coala.memory.semantic.propose"),
+        "Propose semantic knowledge",
         "Store a proposed semantic fact; independent review is required before activation.",
-        ActionCategory.INTERNAL, ActionEffect.INTERNAL_WRITE,
-        Capability.MEMORY_PROPOSE_SEMANTIC_FACT, True,
+        ActionCategory.INTERNAL,
+        ActionEffect.INTERNAL_WRITE,
+        Capability.MEMORY_PROPOSE_SEMANTIC_FACT,
+        True,
     )
     input_type = ProposeSemanticFactInput
     output_type = SemanticFact
 
-    def __init__(self, service: SemanticMemoryService, bound_scope: MemoryScopeId | None = None) -> None:
+    def __init__(
+        self, service: SemanticMemoryService, bound_scope: MemoryScopeId | None = None
+    ) -> None:
         if bound_scope is not None and not isinstance(bound_scope, MemoryScopeId):
             raise TypeError("bound_scope must be a MemoryScopeId")
         self._service = service
@@ -356,14 +425,18 @@ class ProposeSemanticFactHandler:
     def resources(self, value: ProposeSemanticFactInput) -> frozenset[ResourceReference]:
         return frozenset({ResourceReference("memory-scope", value.fact.scope_id.value)})
 
-    def precondition(self, context: ActionContext, value: ProposeSemanticFactInput) -> PreconditionCheck:
+    def precondition(
+        self, context: ActionContext, value: ProposeSemanticFactInput
+    ) -> PreconditionCheck:
         if self._bound_scope is not None and value.fact.scope_id != self._bound_scope:
             return PreconditionCheck.reject(
-                "MEMORY_SCOPE_MISMATCH", "semantic proposal is outside the host-bound memory scope",
+                "MEMORY_SCOPE_MISMATCH",
+                "semantic proposal is outside the host-bound memory scope",
             )
         if context.now < value.fact.recorded_at:
             return PreconditionCheck.reject(
-                "FACT_RECORDING_IN_FUTURE", "semantic fact recording time is later than the action time",
+                "FACT_RECORDING_IN_FUTURE",
+                "semantic fact recording time is later than the action time",
             )
         return PreconditionCheck.pass_()
 
@@ -382,9 +455,11 @@ class StageProcedureInput:
     procedure: ProcedureVersion
 
     def __post_init__(self) -> None:
-        if (not isinstance(self.procedure, ProcedureVersion)
-                or self.procedure.status != ProcedureStatus.DRAFT
-                or self.procedure.lifecycle_revision != 0):
+        if (
+            not isinstance(self.procedure, ProcedureVersion)
+            or self.procedure.status != ProcedureStatus.DRAFT
+            or self.procedure.lifecycle_revision != 0
+        ):
             raise TypeError("procedure must be a new DRAFT ProcedureVersion")
 
 
@@ -392,15 +467,20 @@ class StageProcedureHandler:
     """Stage a procedure draft; staging does not validate or activate the procedure."""
 
     descriptor = ActionDescriptor(
-        ActionId("coala.memory.procedural.stage"), "Stage procedural knowledge",
+        ActionId("coala.memory.procedural.stage"),
+        "Stage procedural knowledge",
         "Stage a procedure draft; independent validation and activation remain separate.",
-        ActionCategory.INTERNAL, ActionEffect.INTERNAL_WRITE,
-        Capability.MEMORY_STAGE_PROCEDURE, True,
+        ActionCategory.INTERNAL,
+        ActionEffect.INTERNAL_WRITE,
+        Capability.MEMORY_STAGE_PROCEDURE,
+        True,
     )
     input_type = StageProcedureInput
     output_type = ProcedureVersion
 
-    def __init__(self, service: ProceduralMemoryService, bound_scope: MemoryScopeId | None = None) -> None:
+    def __init__(
+        self, service: ProceduralMemoryService, bound_scope: MemoryScopeId | None = None
+    ) -> None:
         if bound_scope is not None and not isinstance(bound_scope, MemoryScopeId):
             raise TypeError("bound_scope must be a MemoryScopeId")
         self._service = service
@@ -412,11 +492,13 @@ class StageProcedureHandler:
     def precondition(self, context: ActionContext, value: StageProcedureInput) -> PreconditionCheck:
         if self._bound_scope is not None and value.procedure.scope_id != self._bound_scope:
             return PreconditionCheck.reject(
-                "MEMORY_SCOPE_MISMATCH", "procedure draft is outside the host-bound memory scope",
+                "MEMORY_SCOPE_MISMATCH",
+                "procedure draft is outside the host-bound memory scope",
             )
         if context.now < value.procedure.created_at:
             return PreconditionCheck.reject(
-                "PROCEDURE_CREATED_IN_FUTURE", "procedure creation time is later than the action time",
+                "PROCEDURE_CREATED_IN_FUTURE",
+                "procedure creation time is later than the action time",
             )
         return PreconditionCheck.pass_()
 

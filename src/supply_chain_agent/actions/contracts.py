@@ -74,7 +74,9 @@ class CapabilityGrant:
         return cls(capability, True)
 
     @classmethod
-    def scoped(cls, capability: Capability, resources: Collection[ResourceReference]) -> CapabilityGrant:
+    def scoped(
+        cls, capability: Capability, resources: Collection[ResourceReference]
+    ) -> CapabilityGrant:
         return cls(capability, False, frozenset(resources))
 
     def covers(self, requested: frozenset[ResourceReference]) -> bool:
@@ -90,8 +92,12 @@ class ActionPrincipal:
         object.__setattr__(self, "principal_id", require_text(self.principal_id, "principal_id"))
         object.__setattr__(self, "grants", frozenset(self.grants))
 
-    def is_authorized(self, capability: Capability, resources: frozenset[ResourceReference]) -> bool:
-        return any(grant.capability == capability and grant.covers(resources) for grant in self.grants)
+    def is_authorized(
+        self, capability: Capability, resources: frozenset[ResourceReference]
+    ) -> bool:
+        return any(
+            grant.capability == capability and grant.covers(resources) for grant in self.grants
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,7 +110,9 @@ class ActionContext:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "execution_id", require_text(self.execution_id, "execution_id"))
-        object.__setattr__(self, "correlation_id", require_text(self.correlation_id, "correlation_id"))
+        object.__setattr__(
+            self, "correlation_id", require_text(self.correlation_id, "correlation_id")
+        )
         require_aware(self.now, "now")
         if self.idempotency_key is not None:
             normalized = self.idempotency_key.strip()
@@ -123,7 +131,9 @@ class ActionDescriptor:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "name", require_text(self.name, "action name"))
-        object.__setattr__(self, "description", require_text(self.description, "action description"))
+        object.__setattr__(
+            self, "description", require_text(self.description, "action description")
+        )
         if self.effect != ActionEffect.READ_ONLY and not self.idempotency_required:
             raise ValueError("state-changing actions must require an idempotency key")
         if self.category == ActionCategory.PERCEPTION and self.effect != ActionEffect.READ_ONLY:
@@ -249,8 +259,13 @@ class ActionHandler(Protocol[InputT, OutputT]):
 
 
 class ActionExecutionError(Exception):
-    def __init__(self, code: ActionFailureCode, message: str, retryable: bool = False,
-                 outcome_unknown: bool = False) -> None:
+    def __init__(
+        self,
+        code: ActionFailureCode,
+        message: str,
+        retryable: bool = False,
+        outcome_unknown: bool = False,
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.retryable = retryable
@@ -265,7 +280,9 @@ class ActionLedgerKey:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "principal_id", require_text(self.principal_id, "principal_id"))
-        object.__setattr__(self, "idempotency_key", require_text(self.idempotency_key, "idempotency_key"))
+        object.__setattr__(
+            self, "idempotency_key", require_text(self.idempotency_key, "idempotency_key")
+        )
 
 
 class LedgerState(StrEnum):

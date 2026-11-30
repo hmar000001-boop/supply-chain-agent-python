@@ -40,9 +40,7 @@ def test_quantity_multiplier_and_division_are_validated() -> None:
 def test_money_arithmetic_is_currency_safe() -> None:
     total = Money.of("12.50", "CAD").plus(Money.of("2.50", "CAD"))
     assert total == Money.of("15", "CAD")
-    assert Money.of("12.50", "CAD").multiplied_by(Decimal("2")) == Money.of(
-        "25", "CAD"
-    )
+    assert Money.of("12.50", "CAD").multiplied_by(Decimal("2")) == Money.of("25", "CAD")
     with pytest.raises(ValueError, match="Currency mismatch"):
         Money.of("1", "CAD").plus(Money.of("1", "USD"))
 

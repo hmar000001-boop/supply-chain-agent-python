@@ -8,9 +8,10 @@ planners, domain authority and repositories; those services remain independently
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from enum import StrEnum
-from typing import Mapping, Protocol
+from typing import Protocol
 
 
 def _required(value: str, name: str) -> str:
@@ -232,7 +233,9 @@ class CycleContext:
         if any(value < 0 for value in counters):
             raise ValueError("cycle counters and versions cannot be negative")
         if self.planning_method_id and not self.planning_candidate_plan_reference:
-            raise ValueError("planning method and candidate-plan reference must be supplied together")
+            raise ValueError(
+                "planning method and candidate-plan reference must be supplied together"
+            )
         if self.planning_candidate_plan_reference and not self.planning_method_id:
             raise ValueError("candidate-plan reference requires a planning method")
         if self.intention_objective_fingerprint:
@@ -243,7 +246,9 @@ class CycleContext:
         _unit(self.evidence_maximum_uncertainty, "evidence_maximum_uncertainty")
         _unit(self.meta_control_maximum_uncertainty, "meta_control_maximum_uncertainty")
         if bool(self.uncertainty_assessment_id) != (self.uncertainty_assessment_version > 0):
-            raise ValueError("uncertainty assessment ID and positive version must be supplied together")
+            raise ValueError(
+                "uncertainty assessment ID and positive version must be supplied together"
+            )
 
     @classmethod
     def from_state(cls, state: Mapping[str, object]) -> CycleContext:
@@ -260,7 +265,9 @@ class CycleContext:
             self.memory_scope_id,
         )
 
-    def child_context(self, *, case_id: str = "", investigation_reference: str = "") -> CycleContext:
+    def child_context(
+        self, *, case_id: str = "", investigation_reference: str = ""
+    ) -> CycleContext:
         """Create the restricted B2 view; omit request text, objective and method authority."""
         return CycleContext(
             request_id=self.request_id,
@@ -282,7 +289,8 @@ class CycleContext:
             planner_candidate_count=self.planner_candidate_count,
             selected_candidate_id=self.selected_candidate_id,
             impasse_case_id=case_id or self.impasse_case_id,
-            impasse_investigation_reference=investigation_reference or self.impasse_investigation_reference,
+            impasse_investigation_reference=investigation_reference
+            or self.impasse_investigation_reference,
             uncertainty_assessment_id=self.uncertainty_assessment_id,
             uncertainty_assessment_version=self.uncertainty_assessment_version,
             last_reason=self.last_reason,
@@ -298,7 +306,9 @@ class InterpretationResult:
     def __post_init__(self) -> None:
         if not isinstance(self.outcome, InterpretationOutcome):
             raise TypeError("outcome must be an InterpretationOutcome")
-        object.__setattr__(self, "normalized_intent", _required(self.normalized_intent, "normalized_intent"))
+        object.__setattr__(
+            self, "normalized_intent", _required(self.normalized_intent, "normalized_intent")
+        )
         object.__setattr__(self, "summary", _required(self.summary, "summary"))
 
 
@@ -336,18 +346,32 @@ class ContextLoaded:
     intention_objective_fingerprint: str = ""
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "working_memory_id", _required(self.working_memory_id, "working_memory_id"))
+        object.__setattr__(
+            self, "working_memory_id", _required(self.working_memory_id, "working_memory_id")
+        )
         object.__setattr__(self, "intention_id", _optional(self.intention_id))
         object.__setattr__(self, "planning_method_id", _optional(self.planning_method_id))
-        object.__setattr__(self, "planning_candidate_plan_reference", _optional(self.planning_candidate_plan_reference))
-        object.__setattr__(self, "intention_objective_fingerprint", _optional(self.intention_objective_fingerprint))
+        object.__setattr__(
+            self,
+            "planning_candidate_plan_reference",
+            _optional(self.planning_candidate_plan_reference),
+        )
+        object.__setattr__(
+            self, "intention_objective_fingerprint", _optional(self.intention_objective_fingerprint)
+        )
         if self.working_memory_version < 0 or self.intention_version < 0:
             raise ValueError("memory and intention versions cannot be negative")
         if bool(self.planning_method_id) != bool(self.planning_candidate_plan_reference):
             raise ValueError("B4 method and candidate-plan reference must be supplied together")
-        if self.intention_objective_fingerprint and not re.fullmatch(r"[0-9a-f]{64}", self.intention_objective_fingerprint):
+        if self.intention_objective_fingerprint and not re.fullmatch(
+            r"[0-9a-f]{64}", self.intention_objective_fingerprint
+        ):
             raise ValueError("intention objective fingerprint must be lowercase SHA-256 hex")
-        if not self.intention_id and (self.intention_version or self.planning_method_id or self.intention_objective_fingerprint):
+        if not self.intention_id and (
+            self.intention_version
+            or self.planning_method_id
+            or self.intention_objective_fingerprint
+        ):
             raise ValueError("absent intention cannot carry a version or method binding")
 
 
@@ -367,7 +391,9 @@ class EvidenceRetrieved:
         object.__setattr__(self, "working_memory_id", _optional(self.working_memory_id))
         object.__setattr__(self, "reason", _required(self.reason, "reason"))
         _unit(self.maximum_uncertainty, "maximum_uncertainty")
-        if self.working_memory_version < 0 or (not self.working_memory_id and self.working_memory_version):
+        if self.working_memory_version < 0 or (
+            not self.working_memory_id and self.working_memory_version
+        ):
             raise ValueError("working-memory identity/version must be supplied together")
         if self.disposition == EvidenceDisposition.READY and not self.evidence_set_id:
             raise ValueError("ready retrieval requires an evidence-set reference")
@@ -399,7 +425,10 @@ class WorkspacePrepared:
             raise TypeError("disposition must be a WorkspaceDisposition")
         object.__setattr__(self, "workspace_snapshot_id", _optional(self.workspace_snapshot_id))
         object.__setattr__(self, "reason", _required(self.reason, "reason"))
-        if self.disposition in (WorkspaceDisposition.ADMITTED, WorkspaceDisposition.INCOMPLETE) and not self.workspace_snapshot_id:
+        if (
+            self.disposition in (WorkspaceDisposition.ADMITTED, WorkspaceDisposition.INCOMPLETE)
+            and not self.workspace_snapshot_id
+        ):
             raise ValueError("admitted or partial workspace requires a snapshot reference")
 
 
@@ -413,11 +442,17 @@ class PlanningPrepared:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "planner_id", _required(self.planner_id, "planner_id"))
-        object.__setattr__(self, "planner_session_id", _required(self.planner_session_id, "planner_session_id"))
+        object.__setattr__(
+            self, "planner_session_id", _required(self.planner_session_id, "planner_session_id")
+        )
         object.__setattr__(self, "candidate_set_id", _optional(self.candidate_set_id))
-        object.__setattr__(self, "termination_reason", _required(self.termination_reason, "termination_reason"))
+        object.__setattr__(
+            self, "termination_reason", _required(self.termination_reason, "termination_reason")
+        )
         if self.candidate_count < 0 or (self.candidate_count and not self.candidate_set_id):
-            raise ValueError("non-empty candidate set requires a reference and count cannot be negative")
+            raise ValueError(
+                "non-empty candidate set requires a reference and count cannot be negative"
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -451,7 +486,11 @@ class ImpasseInvestigated:
     summary: str
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "investigation_reference", _required(self.investigation_reference, "investigation_reference"))
+        object.__setattr__(
+            self,
+            "investigation_reference",
+            _required(self.investigation_reference, "investigation_reference"),
+        )
         object.__setattr__(self, "summary", _required(self.summary, "summary"))
 
 
@@ -467,7 +506,9 @@ class ImpasseResolved:
             raise TypeError("disposition must be an ImpasseDisposition")
         object.__setattr__(self, "findings_reference", _optional(self.findings_reference))
         object.__setattr__(self, "reason", _required(self.reason, "reason"))
-        object.__setattr__(self, "recovery_procedure_draft_id", _optional(self.recovery_procedure_draft_id))
+        object.__setattr__(
+            self, "recovery_procedure_draft_id", _optional(self.recovery_procedure_draft_id)
+        )
         if self.disposition == ImpasseDisposition.RESOLVED and not self.findings_reference:
             raise ValueError("resolved impasse requires validated findings")
         if self.disposition != ImpasseDisposition.RESOLVED and self.recovery_procedure_draft_id:
@@ -489,13 +530,19 @@ class IntentionGovernance:
             raise TypeError("action must be an IntentionAction")
         for name in ("intention_id", "reason"):
             object.__setattr__(self, name, _required(getattr(self, name), name))
-        for name in ("planning_method_id", "planning_candidate_plan_reference", "intention_objective_fingerprint"):
+        for name in (
+            "planning_method_id",
+            "planning_candidate_plan_reference",
+            "intention_objective_fingerprint",
+        ):
             object.__setattr__(self, name, _optional(getattr(self, name)))
         if self.intention_version < 0:
             raise ValueError("intention version cannot be negative")
         if bool(self.planning_method_id) != bool(self.planning_candidate_plan_reference):
             raise ValueError("method and plan reference must be supplied together")
-        if self.intention_objective_fingerprint and not re.fullmatch(r"[0-9a-f]{64}", self.intention_objective_fingerprint):
+        if self.intention_objective_fingerprint and not re.fullmatch(
+            r"[0-9a-f]{64}", self.intention_objective_fingerprint
+        ):
             raise ValueError("objective fingerprint must be lowercase SHA-256 hex")
 
 
@@ -522,7 +569,9 @@ class MetaControlDecision:
             raise TypeError("action must be a MetaControlAction")
         object.__setattr__(self, "explanation", _required(self.explanation, "explanation"))
         _unit(self.maximum_uncertainty, "maximum_uncertainty")
-        if (self.action == MetaControlAction.REDUCE_COMPUTATION) != (self.planner_budget_downshift is not None):
+        if (self.action == MetaControlAction.REDUCE_COMPUTATION) != (
+            self.planner_budget_downshift is not None
+        ):
             raise ValueError("REDUCE_COMPUTATION requires exactly one typed budget downshift")
 
 
@@ -552,10 +601,17 @@ class AuthorizationPrepared:
             raise TypeError("disposition must be an AuthorizationDisposition")
         object.__setattr__(self, "approval_id", _optional(self.approval_id))
         object.__setattr__(self, "reason", _required(self.reason, "reason"))
-        if self.state_changing and self.disposition == AuthorizationDisposition.NO_APPROVAL_REQUIRED:
+        if (
+            self.state_changing
+            and self.disposition == AuthorizationDisposition.NO_APPROVAL_REQUIRED
+        ):
             raise PermissionError("state-changing candidate cannot bypass explicit approval")
-        if (self.disposition == AuthorizationDisposition.REQUIRES_APPROVAL) != bool(self.state_changing and self.approval_id):
-            raise ValueError("approval-required outcome must bind a state-changing candidate to an approval ID")
+        if (self.disposition == AuthorizationDisposition.REQUIRES_APPROVAL) != bool(
+            self.state_changing and self.approval_id
+        ):
+            raise ValueError(
+                "approval-required outcome must bind a state-changing candidate to an approval ID"
+            )
         if self.disposition == AuthorizationDisposition.NO_APPROVAL_REQUIRED and self.approval_id:
             raise ValueError("no-approval decision cannot carry an approval ID")
 
@@ -581,7 +637,9 @@ class ApprovalResolved:
         object.__setattr__(self, "evidence_reference", _optional(self.evidence_reference))
         if self.intention_version < 0:
             raise ValueError("intention version cannot be negative")
-        if self.disposition == ApprovalDisposition.APPROVED and (not self.approver_id or not self.evidence_reference):
+        if self.disposition == ApprovalDisposition.APPROVED and (
+            not self.approver_id or not self.evidence_reference
+        ):
             raise ValueError("approved response requires approver identity and evidence reference")
 
 
@@ -640,7 +698,9 @@ class WorkingMemoryUpdated:
         object.__setattr__(self, "reason", _required(self.reason, "reason"))
         if self.working_memory_version < 0:
             raise ValueError("working-memory version cannot be negative")
-        if self.disposition == WorkingMemoryUpdateDisposition.UPDATED and (not self.working_memory_id or self.working_memory_version < 1):
+        if self.disposition == WorkingMemoryUpdateDisposition.UPDATED and (
+            not self.working_memory_id or self.working_memory_version < 1
+        ):
             raise ValueError("updated working memory requires an ID and positive version")
 
 
@@ -658,7 +718,9 @@ class CognitiveCycleOperations(Protocol):
     def interpret(self, context: CycleContext) -> InterpretationResult: ...
     def record_clarification(self, context: CycleContext) -> None: ...
     def load_context(self, context: CycleContext) -> ContextLoaded: ...
-    def assess_uncertainty(self, context: CycleContext, trigger_id: str) -> UncertaintyReference: ...
+    def assess_uncertainty(
+        self, context: CycleContext, trigger_id: str
+    ) -> UncertaintyReference: ...
     def retrieve_evidence(self, context: CycleContext) -> EvidenceRetrieved: ...
     def accept_external_evidence(self, context: CycleContext) -> EvidenceAccepted: ...
     def prepare_workspace(self, context: CycleContext) -> WorkspacePrepared: ...
@@ -678,6 +740,8 @@ class CognitiveCycleOperations(Protocol):
     def update_working_memory_from_observation(
         self, context: CycleContext, observation: ExternalObservation
     ) -> WorkingMemoryUpdated: ...
-    def update_working_memory_from_stored_observation(self, context: CycleContext) -> WorkingMemoryUpdated: ...
+    def update_working_memory_from_stored_observation(
+        self, context: CycleContext
+    ) -> WorkingMemoryUpdated: ...
     def record_outcome_episode(self, context: CycleContext) -> EpisodeRecorded: ...
     def record_escalation(self, context: CycleContext, reason: str) -> None: ...

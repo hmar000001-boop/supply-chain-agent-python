@@ -29,12 +29,24 @@ class PlannerRouter:
         selected = self.select(request)
         result = self._planners[selected].plan(request)
         explanations = {
-            PlannerId.COT_SEQUENTIAL: "Low branching/low complexity selected the sequential baseline.",
-            PlannerId.TOT_BOUNDED_SEARCH: "Moderate branching selected bounded ToT-inspired search.",
-            PlannerId.RAP_INSPIRED_MCTS: "Higher complexity with rollout budget selected RAP-inspired MCTS.",
+            PlannerId.COT_SEQUENTIAL: (
+                "Low branching/low complexity selected the sequential "
+                "baseline."
+            ),
+            PlannerId.TOT_BOUNDED_SEARCH: (
+                "Moderate branching selected bounded ToT-inspired "
+                "search."
+            ),
+            PlannerId.RAP_INSPIRED_MCTS: (
+                "Higher complexity with rollout budget selected "
+                "RAP-inspired MCTS."
+            ),
         }
         return PlanningResult(
-            result.planner_id, result.candidates, result.termination_reason,
-            result.statistics, explanations[selected] + " " + result.selection_explanation,
+            result.planner_id,
+            result.candidates,
+            result.termination_reason,
+            result.statistics,
+            explanations[selected] + " " + result.selection_explanation,
             result.trace,
         )

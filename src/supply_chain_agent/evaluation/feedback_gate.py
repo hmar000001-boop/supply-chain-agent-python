@@ -10,14 +10,15 @@ boolean or a non-empty evidence reference is not treated as proof of verificatio
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
-from enum import StrEnum
 import hashlib
 import json
 import math
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
 from statistics import mean, stdev
-from typing import Iterable, Protocol
+from typing import Protocol
 
 
 class FeedbackGateDisposition(StrEnum):
@@ -47,8 +48,12 @@ class VerifiedCoalitionOutcome:
 
     def __post_init__(self) -> None:
         for name in (
-            "outcome_id", "scope_id", "experiment_unit_fingerprint", "preference_key",
-            "verified_by", "evidence_fingerprint",
+            "outcome_id",
+            "scope_id",
+            "experiment_unit_fingerprint",
+            "preference_key",
+            "verified_by",
+            "evidence_fingerprint",
         ):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
@@ -57,7 +62,9 @@ class VerifiedCoalitionOutcome:
             value = getattr(self, name)
             if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
                 raise ValueError(f"{name} must be lowercase SHA-256 hex")
-        if len(self.preference_key) != 64 or any(char not in "0123456789abcdef" for char in self.preference_key):
+        if len(self.preference_key) != 64 or any(
+            char not in "0123456789abcdef" for char in self.preference_key
+        ):
             raise ValueError("preference_key must be lowercase SHA-256 hex")
         if not isinstance(self.verified_at, datetime) or self.verified_at.tzinfo is None:
             raise ValueError("verified_at must be a timezone-aware datetime")
@@ -99,17 +106,31 @@ class HoldoutObservation:
     candidate_resource_units: float
 
     def __post_init__(self) -> None:
-        for name in ("scenario_id", "experiment_unit_fingerprint", "baseline_run_fingerprint", "candidate_run_fingerprint"):
+        for name in (
+            "scenario_id",
+            "experiment_unit_fingerprint",
+            "baseline_run_fingerprint",
+            "candidate_run_fingerprint",
+        ):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{name} cannot be blank")
-        for name in ("experiment_unit_fingerprint", "baseline_run_fingerprint", "candidate_run_fingerprint"):
+        for name in (
+            "experiment_unit_fingerprint",
+            "baseline_run_fingerprint",
+            "candidate_run_fingerprint",
+        ):
             value = getattr(self, name)
             if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
                 raise ValueError(f"{name} must be lowercase SHA-256 hex")
         if self.baseline_run_fingerprint == self.candidate_run_fingerprint:
             raise ValueError("paired baseline and candidate run fingerprints must differ")
-        for name in ("baseline_utility", "candidate_utility", "baseline_resource_units", "candidate_resource_units"):
+        for name in (
+            "baseline_utility",
+            "candidate_utility",
+            "baseline_resource_units",
+            "candidate_resource_units",
+        ):
             value = getattr(self, name)
             if not math.isfinite(value):
                 raise ValueError(f"{name} must be finite")
@@ -158,10 +179,15 @@ class FeedbackGateReport:
 class B3CoalitionFeedbackEvaluationGate:
     """Training/holdout preconditions mirroring the Java evaluation-only feedback path."""
 
-    def __init__(self, minimum_holdout_scenarios: int = 5, maximum_mean_resource_increase: float = 1.0) -> None:
+    def __init__(
+        self, minimum_holdout_scenarios: int = 5, maximum_mean_resource_increase: float = 1.0
+    ) -> None:
         if minimum_holdout_scenarios < 5:
             raise ValueError("at least five independent holdout scenarios are required")
-        if not math.isfinite(maximum_mean_resource_increase) or not 0.0 <= maximum_mean_resource_increase <= 1.0:
+        if (
+            not math.isfinite(maximum_mean_resource_increase)
+            or not 0.0 <= maximum_mean_resource_increase <= 1.0
+        ):
             raise ValueError("maximum_mean_resource_increase must be finite and in [0,1]")
         self.minimum_holdout_scenarios = minimum_holdout_scenarios
         self.maximum_mean_resource_increase = maximum_mean_resource_increase
@@ -181,7 +207,10 @@ class B3CoalitionFeedbackEvaluationGate:
         if not items:
             return FeedbackGateReport(
                 FeedbackGateDisposition.NO_VERIFIED_OUTCOME_CORPUS,
-                "Planner-only scenario outputs are not verified downstream outcomes; no policy was trained.",
+                (
+                    "Planner-only scenario outputs are not verified downstream "
+                    "outcomes; no policy was trained."
+                ),
             )
         if trained_at.tzinfo is None:
             raise ValueError("trained_at must be timezone-aware")
@@ -189,7 +218,10 @@ class B3CoalitionFeedbackEvaluationGate:
             raise ValueError("an independent coalition outcome verifier is required")
         if not policy_id.strip() or version < 1 or minimum_observations_per_preference < 1:
             raise ValueError("policy identity/version and observation threshold are invalid")
-        if not math.isfinite(maximum_absolute_adjustment) or not 0.0 < maximum_absolute_adjustment <= 5.0:
+        if (
+            not math.isfinite(maximum_absolute_adjustment)
+            or not 0.0 < maximum_absolute_adjustment <= 5.0
+        ):
             raise ValueError("maximum_absolute_adjustment must be finite and in (0,5]")
         if len({item.outcome_id for item in items}) != len(items):
             raise ValueError("verified outcome IDs must be unique")
@@ -202,7 +234,9 @@ class B3CoalitionFeedbackEvaluationGate:
         if any(item.verified_at > trained_at for item in items):
             raise ValueError("training time predates one or more verified outcomes")
         if any(not verifier.verify(item, trained_at) for item in items):
-            raise PermissionError("one or more coalition training outcomes failed independent verification")
+            raise PermissionError(
+                "one or more coalition training outcomes failed independent verification"
+            )
 
         grouped: dict[str, list[VerifiedCoalitionOutcome]] = {}
         for item in items:
@@ -216,10 +250,15 @@ class B3CoalitionFeedbackEvaluationGate:
                 for item in samples
             )
             normalized = signal / len(samples)
-            adjustments.append((
-                key,
-                max(-maximum_absolute_adjustment, min(maximum_absolute_adjustment, normalized * maximum_absolute_adjustment)),
-            ))
+            adjustments.append(
+                (
+                    key,
+                    max(
+                        -maximum_absolute_adjustment,
+                        min(maximum_absolute_adjustment, normalized * maximum_absolute_adjustment),
+                    ),
+                )
+            )
 
         canonical = {
             "policy_id": policy_id,
@@ -255,7 +294,10 @@ class B3CoalitionFeedbackEvaluationGate:
         )
         return FeedbackGateReport(
             FeedbackGateDisposition.SHADOW_CANDIDATE_READY,
-            "A shadow-only candidate was derived from independently verified outcomes; it is not active.",
+            (
+                "A shadow-only candidate was derived from independently verified "
+                "outcomes; it is not active."
+            ),
             candidate,
         )
 
@@ -289,7 +331,9 @@ class B3CoalitionFeedbackEvaluationGate:
         if len(set(run_fingerprints)) != len(run_fingerprints):
             raise ValueError("paired holdout run fingerprints must be unique")
         if any(not verifier.verify(candidate, item, evaluated_at) for item in items):
-            raise PermissionError("one or more coalition holdout run pairs failed authoritative verification")
+            raise PermissionError(
+                "one or more coalition holdout run pairs failed authoritative verification"
+            )
         if len(items) < self.minimum_holdout_scenarios:
             return FeedbackGateReport(
                 FeedbackGateDisposition.HOLDOUT_INSUFFICIENT,
@@ -307,7 +351,10 @@ class B3CoalitionFeedbackEvaluationGate:
         if safety or resource > self.maximum_mean_resource_increase or lower <= 0:
             return FeedbackGateReport(
                 FeedbackGateDisposition.HOLDOUT_REJECTED,
-                "Holdout rejected: safety regression, excessive mean resource increase, or non-positive utility lower bound.",
+                (
+                    "Holdout rejected: safety regression, excessive mean resource "
+                    "increase, or non-positive utility lower bound."
+                ),
                 candidate,
                 len(items),
                 average,
@@ -317,7 +364,10 @@ class B3CoalitionFeedbackEvaluationGate:
             )
         return FeedbackGateReport(
             FeedbackGateDisposition.ELIGIBLE_FOR_INDEPENDENT_ACTIVATION_REVIEW,
-            "Holdout passed the configured thresholds; separate trusted approval and activation are still required.",
+            (
+                "Holdout passed the configured thresholds; separate trusted "
+                "approval and activation are still required."
+            ),
             candidate,
             len(items),
             average,

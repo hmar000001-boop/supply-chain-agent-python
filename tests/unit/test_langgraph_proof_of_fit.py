@@ -56,12 +56,12 @@ def build_b2_child_graph():
     """Build a bounded child graph using a separate state schema and no mutation capability."""
 
     def open_case(state: B2ChildState) -> dict[str, object]:
-        return {"case_id": f"b2:{state['execution_id']}:{state['request_id']}"}
+        return {"case_id": f"b2:{state["execution_id"]}:{state["request_id"]}"}
 
     def investigate(state: B2ChildState) -> dict[str, object]:
         return {
             "investigation_reference": (
-                f"investigation:{state['case_id']}:{state['memory_scope_id']}"
+                f"investigation:{state["case_id"]}:{state["memory_scope_id"]}"
             )
         }
 

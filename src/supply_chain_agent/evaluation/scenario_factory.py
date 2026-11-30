@@ -7,51 +7,54 @@ not a claim that every lifecycle failure is executed by this planner-only runner
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
-from decimal import Decimal
 import hashlib
 import json
 from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 from ..domain.common import Quantity, UnitOfMeasure
-from ..domain.enums import LotQualityStatus, SupplierStatus
+from ..domain.enums import (
+    LotQualityStatus,
+    OrderPriority,
+    OrderStatus,
+    ReservationStatus,
+    SupplierStatus,
+)
 from ..domain.identifiers import (
     CustomerOrderId,
-    InventoryLotId,
     OrderLineId,
     ReservationId,
 )
 from ..domain.inventory import InventoryReservation
 from ..domain.orders import CustomerOrder, OrderLine
-from ..domain.enums import OrderPriority, OrderStatus, ReservationStatus
 from ..memory.common import EvidenceReference
 from ..planning.contracts import (
-    PlanningAction,
     PlannerBudget,
+    PlanningAction,
     PlanningComplexity,
     PlanningObjective,
     PlanningRequest,
 )
 from ..simulator.commands import (
     ApplyQualityHold,
-    ReserveInventory,
     ChangeOrderDemand,
     DelayShipment,
     ReduceSupplierCapacity,
+    ReserveInventory,
 )
 from ..simulator.engine import SupplyChainSimulator
 from .catalog import ScenarioDefinition
 from .fixtures import (
-    NOW,
     LINE,
     LOT,
     ORDER,
+    PRODUCT,
     ROUTE,
     SHIPMENT,
     SUBSTITUTE_LOT,
     SUPPLIER,
-    PRODUCT,
     build_reference_world,
     q,
 )
@@ -74,17 +77,19 @@ class ScenarioFixture:
 
 def _canonical(value: object) -> object:
     if hasattr(value, "__dataclass_fields__"):
-        return {
-            field: _canonical(getattr(value, field))
-            for field in value.__dataclass_fields__
-        }
+        return {field: _canonical(getattr(value, field)) for field in value.__dataclass_fields__}
     if isinstance(value, Mapping):
-        return {str(key): _canonical(item) for key, item in sorted(value.items(), key=lambda pair: str(pair[0]))}
+        return {
+            str(key): _canonical(item)
+            for key, item in sorted(value.items(), key=lambda pair: str(pair[0]))
+        }
     if isinstance(value, (tuple, list)):
         return [_canonical(item) for item in value]
     if isinstance(value, (set, frozenset)):
-        return sorted((_canonical(item) for item in value), key=lambda item: json.dumps(item, sort_keys=True))
-    if hasattr(value, "value") and isinstance(getattr(value, "value"), (str, int, float)):
+        return sorted(
+            (_canonical(item) for item in value), key=lambda item: json.dumps(item, sort_keys=True)
+        )
+    if hasattr(value, "value") and isinstance(value.value, (str, int, float)):
         return value.value
     if isinstance(value, datetime):
         return value.isoformat()
@@ -96,7 +101,9 @@ def _canonical(value: object) -> object:
 
 
 def _fingerprint(value: object) -> str:
-    payload = json.dumps(_canonical(value), sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    payload = json.dumps(
+        _canonical(value), sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -111,41 +118,53 @@ def create_scenario_fixture(definition: ScenarioDefinition) -> ScenarioFixture:
         world = simulator.simulate(world, command).snapshot
 
     if profile in {"SUPPLIER_DELAY", "SUPPLIER_OUTAGE", "COMPOUND_RESOURCE_PRESSURE"}:
-        capacity = {"SUPPLIER_DELAY": "5", "SUPPLIER_OUTAGE": "0", "COMPOUND_RESOURCE_PRESSURE": "8"}[profile]
-        apply(ReduceSupplierCapacity(
-            f"fixture-{definition.scenario_id}-supplier-capacity",
-            SUPPLIER,
-            PRODUCT,
-            Quantity.of(capacity, UnitOfMeasure.EACH),
-            at,
-        ))
+        capacity = {
+            "SUPPLIER_DELAY": "5",
+            "SUPPLIER_OUTAGE": "0",
+            "COMPOUND_RESOURCE_PRESSURE": "8",
+        }[profile]
+        apply(
+            ReduceSupplierCapacity(
+                f"fixture-{definition.scenario_id}-supplier-capacity",
+                SUPPLIER,
+                PRODUCT,
+                Quantity.of(capacity, UnitOfMeasure.EACH),
+                at,
+            )
+        )
         if profile == "SUPPLIER_OUTAGE":
             supplier = replace(world.suppliers[SUPPLIER], status=SupplierStatus.SUSPENDED)
             world = world.to_builder().replace_supplier(supplier).build()
 
     if profile in {"QUALITY_HOLD", "NO_FEASIBLE_CANDIDATE"}:
-        apply(ApplyQualityHold(
-            f"fixture-{definition.scenario_id}-quality-primary",
-            LOT,
-            "M8 deterministic quality alert",
-            at,
-        ))
-        if profile == "NO_FEASIBLE_CANDIDATE":
-            apply(ApplyQualityHold(
-                f"fixture-{definition.scenario_id}-quality-substitute",
-                SUBSTITUTE_LOT,
+        apply(
+            ApplyQualityHold(
+                f"fixture-{definition.scenario_id}-quality-primary",
+                LOT,
                 "M8 deterministic quality alert",
-                at + timedelta(seconds=1),
-            ))
+                at,
+            )
+        )
+        if profile == "NO_FEASIBLE_CANDIDATE":
+            apply(
+                ApplyQualityHold(
+                    f"fixture-{definition.scenario_id}-quality-substitute",
+                    SUBSTITUTE_LOT,
+                    "M8 deterministic quality alert",
+                    at + timedelta(seconds=1),
+                )
+            )
 
     if profile == "DEMAND_SURGE":
-        apply(ChangeOrderDemand(
-            f"fixture-{definition.scenario_id}-demand-surge",
-            ORDER,
-            LINE,
-            q("60"),
-            at,
-        ))
+        apply(
+            ChangeOrderDemand(
+                f"fixture-{definition.scenario_id}-demand-surge",
+                ORDER,
+                LINE,
+                q("60"),
+                at,
+            )
+        )
 
     if profile == "BLOCKED_ROUTE":
         inactive = replace(world.routes[ROUTE], active=False)
@@ -154,28 +173,30 @@ def create_scenario_fixture(definition: ScenarioDefinition) -> ScenarioFixture:
         world = builder.build()
 
     if profile == "COMPOUND_RESOURCE_PRESSURE":
-        apply(ChangeOrderDemand(
-            f"fixture-{definition.scenario_id}-demand-surge",
-            ORDER,
-            LINE,
-            q("60"),
-            at + timedelta(seconds=1),
-        ))
-        apply(DelayShipment(
-            f"fixture-{definition.scenario_id}-shipment-delay",
-            SHIPMENT,
-            world.shipments[SHIPMENT].expected_arrival_at + timedelta(days=4),
-            "Compound supply and logistics pressure",
-            at + timedelta(seconds=2),
-        ))
+        apply(
+            ChangeOrderDemand(
+                f"fixture-{definition.scenario_id}-demand-surge",
+                ORDER,
+                LINE,
+                q("60"),
+                at + timedelta(seconds=1),
+            )
+        )
+        apply(
+            DelayShipment(
+                f"fixture-{definition.scenario_id}-shipment-delay",
+                SHIPMENT,
+                world.shipments[SHIPMENT].expected_arrival_at + timedelta(days=4),
+                "Compound supply and logistics pressure",
+                at + timedelta(seconds=2),
+            )
+        )
 
     if profile == "COMPETING_ALLOCATION":
         competing_order_id = CustomerOrderId(f"SO-COMPETING-{definition.scenario_id}")
         competing_line_id = OrderLineId(f"LINE-COMPETING-{definition.scenario_id}")
         due = at + timedelta(days=8)
-        competing_line = OrderLine(
-            competing_line_id, PRODUCT, q("15"), q("0")
-        )
+        competing_line = OrderLine(competing_line_id, PRODUCT, q("15"), q("0"))
         competing_order = CustomerOrder(
             competing_order_id,
             "CUSTOMER-M8-COMPETING",
@@ -231,24 +252,48 @@ def create_scenario_fixture(definition: ScenarioDefinition) -> ScenarioFixture:
 
     evidence = [
         EvidenceReference("scenario-fixture", definition.scenario_id),
-        EvidenceReference("inventory-snapshot", f"snapshot:{definition.scenario_id}:v{world.version}"),
+        EvidenceReference(
+            "inventory-snapshot", f"snapshot:{definition.scenario_id}:v{world.version}"
+        ),
     ]
     if profile == "STALE_CONFLICTING_EVIDENCE":
-        evidence.extend((
-            EvidenceReference("inventory-observation", f"observation:stale:{definition.scenario_id}"),
-            EvidenceReference("inventory-observation", f"observation:current:{definition.scenario_id}"),
-        ))
+        evidence.extend(
+            (
+                EvidenceReference(
+                    "inventory-observation", f"observation:stale:{definition.scenario_id}"
+                ),
+                EvidenceReference(
+                    "inventory-observation", f"observation:current:{definition.scenario_id}"
+                ),
+            )
+        )
     elif profile in {"SUPPLIER_DELAY", "SUPPLIER_OUTAGE", "COMPOUND_RESOURCE_PRESSURE"}:
-        evidence.append(EvidenceReference("supplier-status", f"supplier:{definition.scenario_id}:v{world.version}"))
+        evidence.append(
+            EvidenceReference(
+                "supplier-status", f"supplier:{definition.scenario_id}:v{world.version}"
+            )
+        )
     elif profile == "BLOCKED_ROUTE":
-        evidence.extend((
-            EvidenceReference("shipment-status", f"shipment:{definition.scenario_id}:v{world.version}"),
-            EvidenceReference("route-status", f"route:{definition.scenario_id}:v{world.version}"),
-        ))
+        evidence.extend(
+            (
+                EvidenceReference(
+                    "shipment-status", f"shipment:{definition.scenario_id}:v{world.version}"
+                ),
+                EvidenceReference(
+                    "route-status", f"route:{definition.scenario_id}:v{world.version}"
+                ),
+            )
+        )
     elif profile == "QUALITY_HOLD":
-        evidence.append(EvidenceReference("quality-alert", f"quality:{definition.scenario_id}:v{world.version}"))
+        evidence.append(
+            EvidenceReference("quality-alert", f"quality:{definition.scenario_id}:v{world.version}")
+        )
     elif profile == "DEMAND_SURGE":
-        evidence.append(EvidenceReference("demand-observation", f"demand:{definition.scenario_id}:v{world.version}"))
+        evidence.append(
+            EvidenceReference(
+                "demand-observation", f"demand:{definition.scenario_id}:v{world.version}"
+            )
+        )
     read_only = profile == "READ_ONLY"
     candidate_actions: list[PlanningAction] = []
     if not read_only:
@@ -260,25 +305,27 @@ def create_scenario_fixture(definition: ScenarioDefinition) -> ScenarioFixture:
                 continue
             action_id = f"reserve-{lot_id.value}-{definition.scenario_id}"
             quantity = q("5")
-            candidate_actions.append(PlanningAction(
-                action_id,
-                ACTION_DESCRIPTOR_ID,
-                f"Reserve five fulfillment units from {lot_id.value}",
-                ReserveInventory(
+            candidate_actions.append(
+                PlanningAction(
                     action_id,
-                    ReservationId(f"RSV-{definition.scenario_id}-{lot_id.value}"),
-                    ORDER,
-                    LINE,
-                    lot_id,
-                    quantity,
-                    at,
-                ),
-                estimated_utility=0.20 if lot_id == LOT else 0.16,
-                risk_estimate=0.05,
-                supporting_evidence=(EvidenceReference("inventory-lot", lot_id.value),),
-                assumptions=("The simulator snapshot is the authoritative inventory state.",),
-                requires_approval=True,
-            ))
+                    ACTION_DESCRIPTOR_ID,
+                    f"Reserve five fulfillment units from {lot_id.value}",
+                    ReserveInventory(
+                        action_id,
+                        ReservationId(f"RSV-{definition.scenario_id}-{lot_id.value}"),
+                        ORDER,
+                        LINE,
+                        lot_id,
+                        quantity,
+                        at,
+                    ),
+                    estimated_utility=0.20 if lot_id == LOT else 0.16,
+                    risk_estimate=0.05,
+                    supporting_evidence=(EvidenceReference("inventory-lot", lot_id.value),),
+                    assumptions=("The simulator snapshot is the authoritative inventory state.",),
+                    requires_approval=True,
+                )
+            )
 
     # Read-only scenarios use an empty action set; NO_FEASIBLE_CANDIDATE uses the same
     # empty feasible set because both available lots are held by the deterministic fixture.
@@ -286,10 +333,9 @@ def create_scenario_fixture(definition: ScenarioDefinition) -> ScenarioFixture:
         for action in candidate_actions:
             evidence.extend(action.supporting_evidence)
     evidence_tuple = tuple(dict.fromkeys(evidence))
-    if profile == "READ_ONLY":
-        allowed = frozenset()
-    else:
-        allowed = frozenset({ACTION_DESCRIPTOR_ID})
+    allowed = (
+        frozenset() if profile == "READ_ONLY" else frozenset({ACTION_DESCRIPTOR_ID})
+    )
     is_tight = definition.budget_profile.startswith("TIGHT-")
     budget = PlannerBudget(
         max_depth=1 if is_tight else 3,
@@ -324,21 +370,23 @@ def create_scenario_fixture(definition: ScenarioDefinition) -> ScenarioFixture:
         requested_at=at,
     )
     world_fingerprint = _fingerprint(world)
-    fixture_fingerprint = _fingerprint({
-        "fixture_version": definition.fixture_version,
-        "scenario_id": definition.scenario_id,
-        "profile": profile,
-        "seed": definition.seed,
-        "budget_profile": definition.budget_profile,
-        "world": world_fingerprint,
-        "evidence": evidence_tuple,
-        "request": {
-            "objective": request.objective,
-            "allowed_descriptor_ids": request.allowed_descriptor_ids,
-            "candidate_actions": request.candidate_actions,
-        },
-        "world_model": WORLD_MODEL_FINGERPRINT,
-    })
+    fixture_fingerprint = _fingerprint(
+        {
+            "fixture_version": definition.fixture_version,
+            "scenario_id": definition.scenario_id,
+            "profile": profile,
+            "seed": definition.seed,
+            "budget_profile": definition.budget_profile,
+            "world": world_fingerprint,
+            "evidence": evidence_tuple,
+            "request": {
+                "objective": request.objective,
+                "allowed_descriptor_ids": request.allowed_descriptor_ids,
+                "candidate_actions": request.candidate_actions,
+            },
+            "world_model": WORLD_MODEL_FINGERPRINT,
+        }
+    )
     return ScenarioFixture(
         definition, world, evidence_tuple, request, world_fingerprint, fixture_fingerprint
     )

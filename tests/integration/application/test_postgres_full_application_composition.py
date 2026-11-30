@@ -5,15 +5,9 @@ import uuid
 
 import pytest
 
-pytest.importorskip("langgraph")
+from supply_chain_agent.memory.common import MemoryScopeId
 
 pytestmark = pytest.mark.integration
-
-from supply_chain_agent.application.composition import (
-    FullApplicationServices,
-    open_postgres_cognitive_cycle_application,
-)
-from supply_chain_agent.memory.common import MemoryScopeId
 
 
 class _DecisionServices:
@@ -40,6 +34,12 @@ class _LifecycleServices:
 
 
 def test_postgres_full_application_composition_opens_scoped_repositories_and_graph() -> None:
+    pytest.importorskip("langgraph")
+    from supply_chain_agent.application.composition import (
+        FullApplicationServices,
+        open_postgres_cognitive_cycle_application,
+    )
+
     dsn = os.getenv("POSTGRES_DSN")
     if not dsn:
         pytest.skip("POSTGRES_DSN is not configured")

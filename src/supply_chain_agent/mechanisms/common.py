@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Mapping
 
 
 class MechanismId(StrEnum):
@@ -32,7 +32,13 @@ class MechanismTraceability:
 
     def __post_init__(self) -> None:
         for field_name in (
-            "state", "control", "trigger", "persistence", "failure", "learning", "resources"
+            "state",
+            "control",
+            "trigger",
+            "persistence",
+            "failure",
+            "learning",
+            "resources",
         ):
             value = getattr(self, field_name)
             if not isinstance(value, str) or not value.strip():

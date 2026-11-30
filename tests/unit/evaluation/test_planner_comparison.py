@@ -10,8 +10,14 @@ from supply_chain_agent.evaluation.planner_comparison import (
     write_evaluation_batch,
 )
 
-
-REGISTER = Path(__file__).parents[3] / "src" / "supply_chain_agent" / "evaluation" / "data" / "m8-scenario-register.csv"
+REGISTER = (
+    Path(__file__).parents[3]
+    / "src"
+    / "supply_chain_agent"
+    / "evaluation"
+    / "data"
+    / "m8-scenario-register.csv"
+)
 
 
 def test_m8_runs_five_proposal_only_comparators_for_all_25_scenarios(tmp_path: Path) -> None:
@@ -29,8 +35,10 @@ def test_m8_runs_five_proposal_only_comparators_for_all_25_scenarios(tmp_path: P
     assert len(batch.matched_deltas) == 4
     assert all(item.paired_scenarios == 25 for item in batch.matched_deltas)
     assert all(item.sample_standard_deviation >= 0 for item in batch.matched_deltas)
-    assert all(item.confidence_95_lower <= item.mean_estimated_score_delta <= item.confidence_95_upper
-               for item in batch.matched_deltas)
+    assert all(
+        item.confidence_95_lower <= item.mean_estimated_score_delta <= item.confidence_95_upper
+        for item in batch.matched_deltas
+    )
     assert all(item.candidate_action_count >= 0 for item in batch.runs)
     assert all(isinstance(item.selected_action_ids, tuple) for item in batch.runs)
 
@@ -57,11 +65,25 @@ def test_reproducibility_fingerprints_exclude_observational_runtime_measurements
     assert left.corpus_fingerprint == right.corpus_fingerprint
     assert left.comparator_fingerprints == right.comparator_fingerprints
     left_projection = [
-        (r.scenario_id, r.comparator, r.candidate_ids, r.selected_candidate_id, r.estimated_score, r.termination_reason)
+        (
+            r.scenario_id,
+            r.comparator,
+            r.candidate_ids,
+            r.selected_candidate_id,
+            r.estimated_score,
+            r.termination_reason,
+        )
         for r in left.runs
     ]
     right_projection = [
-        (r.scenario_id, r.comparator, r.candidate_ids, r.selected_candidate_id, r.estimated_score, r.termination_reason)
+        (
+            r.scenario_id,
+            r.comparator,
+            r.candidate_ids,
+            r.selected_candidate_id,
+            r.estimated_score,
+            r.termination_reason,
+        )
         for r in right.runs
     ]
     assert left_projection == right_projection

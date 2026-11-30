@@ -91,7 +91,7 @@ def build_b2_resolution_graph(operations: CognitiveCycleOperations):
         context = _child_context(state)
         previous = context.require_uncertainty_reference()
         trigger = (
-            f"post-b2-investigation:{state['impasse_case_id']}:{state['investigation_reference']}"
+            f"post-b2-investigation:{state["impasse_case_id"]}:{state["investigation_reference"]}"
         )
         current = operations.assess_uncertainty(context, trigger)
         if (
@@ -101,7 +101,10 @@ def build_b2_resolution_graph(operations: CognitiveCycleOperations):
             or current.memory_scope_id != context.memory_scope_id
         ):
             raise PermissionError(
-                "B2 uncertainty refresh must advance exactly one revision in the same execution and scope"
+                (
+                    "B2 uncertainty refresh must advance exactly one revision in the same "
+                    "execution and scope"
+                )
             )
         return {
             "uncertainty_assessment_id": current.assessment_id,

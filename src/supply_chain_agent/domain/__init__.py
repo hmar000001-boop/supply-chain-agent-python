@@ -49,11 +49,17 @@ from .orders import CustomerOrder, OrderLine
 from .procurement import PurchaseOrder, PurchaseOrderLine
 from .recovery import (
     PlacePurchaseOrder as RecoveryPlacePurchaseOrder,
+)
+from .recovery import (
     RecoveryAction,
     RecoveryCandidate,
     RecoveryObjective,
     RequestSupplierExpedite,
+)
+from .recovery import (
     RerouteShipment as RecoveryRerouteShipment,
+)
+from .recovery import (
     ReserveInventory as RecoveryReserveInventory,
 )
 from .supplier import Supplier, SupplierProductCapability

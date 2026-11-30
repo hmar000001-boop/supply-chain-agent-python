@@ -2,7 +2,6 @@ name: Python CI
 
 on:
   push:
-    branches: [main, master]
   pull_request:
   workflow_dispatch:
 
@@ -63,259 +62,77 @@ jobs:
       - name: Install project and development dependencies
         run: uv sync --all-groups --locked
 
-      # Apply only Ruff's formatter and explicitly safe lint fixes. The source
-      # changes remain uncommitted on the runner and are exported as a patch.
-      - name: Apply Ruff formatting and safe fixes; prepare proposal
-        shell: bash
-        run: |
-          mkdir -p build/ruff-cleanup
-          export NO_COLOR=1
-          set +e
-
-          # Capture the baseline against this exact commit before changing files.
-          uv run ruff --version \
-            > build/ruff-cleanup/ruff-version.txt 2>&1
-          echo "$?" > build/ruff-cleanup/ruff-version-exit-code.txt
-
-          uv run ruff check . --output-format=json \
-            > build/ruff-cleanup/lint-before.json \
-            2> build/ruff-cleanup/lint-before-stderr.txt
-          echo "$?" > build/ruff-cleanup/lint-before-exit-code.txt
-
-          uv run ruff check . --statistics \
-            > build/ruff-cleanup/statistics-before.txt 2>&1
-          echo "$?" > build/ruff-cleanup/statistics-before-exit-code.txt
-
-          # Formatting is deterministic. No lint fixes are applied by this command.
-          uv run ruff format . \
-            > build/ruff-cleanup/format-applied.txt 2>&1
-          format_apply_exit=$?
-          echo "$format_apply_exit" > build/ruff-cleanup/format-apply-exit-code.txt
-
-          # Ruff's default --fix applies safe fixes only. Do NOT add --unsafe-fixes.
-          uv run ruff check . --fix \
-            > build/ruff-cleanup/safe-fixes.txt 2>&1
-          safe_fix_exit=$?
-          echo "$safe_fix_exit" > build/ruff-cleanup/safe-fix-exit-code.txt
-
-          # Safe lint fixes (especially import sorting) can change layout after the
-          # first formatting pass. Reapply the formatter before measuring final state.
-          uv run ruff format . \
-            > build/ruff-cleanup/format-reapplied.txt 2>&1
-          format_reapply_exit=$?
-          echo "$format_reapply_exit" > build/ruff-cleanup/format-reapply-exit-code.txt
-
-          # Record remaining lint findings after formatting and safe fixes.
-          uv run ruff check . --output-format=json \
-            > build/ruff-cleanup/lint-after.json \
-            2> build/ruff-cleanup/lint-after-stderr.txt
-          echo "$?" > build/ruff-cleanup/lint-after-exit-code.txt
-
-          uv run ruff check . --statistics \
-            > build/ruff-cleanup/statistics-after.txt 2>&1
-          echo "$?" > build/ruff-cleanup/statistics-after-exit-code.txt
-
-          uv run ruff format --check . \
-            > build/ruff-cleanup/format-check-after.txt 2>&1
-          format_check_exit=$?
-          echo "$format_check_exit" > build/ruff-cleanup/format-check-after-exit-code.txt
-
-          # Export only tracked Python source/test changes, never the repository.
-          git diff --binary -- src tests \
-            > build/ruff-cleanup/ruff-autofix.patch
-          git diff --name-only -- src tests \
-            > build/ruff-cleanup/modified-files.txt
-          git diff --stat -- src tests \
-            > build/ruff-cleanup/change-statistics.txt
-          git diff --check -- src tests \
-            > build/ruff-cleanup/diff-check.txt 2>&1
-          diff_check_exit=$?
-          echo "$diff_check_exit" > build/ruff-cleanup/diff-check-exit-code.txt
-
-          python - <<'PYTHON'
-          import collections
-          import json
-          from pathlib import Path
-
-          root = Path("build/ruff-cleanup")
-
-          def read_findings(filename):
-              try:
-                  value = json.loads((root / filename).read_text(encoding="utf-8"))
-                  if not isinstance(value, list):
-                      raise ValueError("expected a JSON list")
-                  return value, None
-              except (OSError, json.JSONDecodeError, ValueError) as exc:
-                  return None, str(exc)
-
-          before, before_error = read_findings("lint-before.json")
-          after, after_error = read_findings("lint-after.json")
-          lines = ["# Ruff automatic-cleanup proposal", ""]
-          lines.extend([
-              "The workflow ran `ruff format .`, `ruff check . --fix` using Ruff's default safe fixes, then reapplied `ruff format .` before final diagnostics.",
-              "No `--unsafe-fixes` option was used. Source changes are exported in `ruff-autofix.patch`.",
-              "",
-          ])
-
-          for label, findings, error in (("Before", before, before_error), ("After", after, after_error)):
-              lines.extend([f"## {label}", ""])
-              if findings is None:
-                  lines.extend([f"Could not parse findings: `{error}`", ""])
-                  continue
-              counts = collections.Counter(item.get("code", "UNKNOWN") for item in findings)
-              files = {item.get("filename", "<unknown>") for item in findings}
-              lines.extend([f"- Total findings: **{len(findings)}**", f"- Affected files: **{len(files)}**", "", "| Rule | Count |", "|---|---:|"])
-              lines.extend(f"| `{code}` | {count} |" for code, count in sorted(counts.items(), key=lambda item: (-item[1], item[0])))
-              if not counts:
-                  lines.append("| None | 0 |")
-              lines.append("")
-
-          lines.extend([
-              "## Review files", "",
-              "- `ruff-autofix.patch`: exact source/test changes for review and application.",
-              "- `modified-files.txt`: source/test paths changed by Ruff.",
-              "- `format-applied.txt` and `format-reapplied.txt`: first and final formatter actions.",
-              "- `format-reapply-exit-code.txt`: status of the final formatter pass.",
-              "- `safe-fixes.txt`: safe lint-fix actions and remaining-count message.",
-              "- `lint-after.json`: complete remaining findings.",
-              "- `statistics-after.txt`: remaining findings grouped by rule.",
-              "- `format-check-after.txt`: verifies formatting after the formatter ran.",
-              "- `*-exit-code.txt`: command exit codes; Ruff lint may return 1 while reviewed findings remain.",
-              "",
-              "The patch is a proposal, not an accepted source update. Review it and confirm the accompanying CI run passed its compilation, unit/framework, REQ-09, evaluation and PostgreSQL integration steps before applying it.",
-          ])
-          (root / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-          PYTHON
-
-          # A formatter failure, an internal Ruff failure, or whitespace errors
-          # should fail the workflow. Remaining lint violations are reported, not gated yet.
-          if [[ "$format_apply_exit" -ne 0 || "$format_reapply_exit" -ne 0 || "$format_check_exit" -ne 0 || "$diff_check_exit" -ne 0 || "$safe_fix_exit" -gt 1 ]]; then
-            echo "Ruff cleanup preparation failed; see the uploaded diagnostic artifact."
-            exit 1
-          fi
-
-      - name: Publish Ruff findings for review
-        if: always()
-        shell: bash
-        run: |
-          python - <<'PYTHON'
-          import collections
-          import json
-          import os
-          from pathlib import Path
-
-          root = Path("build/ruff-cleanup")
-          report = root / "review-summary.md"
-          lines = ["# Ruff review report", ""]
-
-          def load_json(name):
-              try:
-                  data = json.loads((root / name).read_text(encoding="utf-8"))
-                  return data if isinstance(data, list) else None
-              except (OSError, json.JSONDecodeError):
-                  return None
-
-          before = load_json("lint-before.json")
-          after = load_json("lint-after.json")
-          version_path = root / "ruff-version.txt"
-          version = version_path.read_text(encoding="utf-8").strip() if version_path.exists() else "unavailable"
-          lines += [f"- Ruff: `{version}`", f"- Source revision: `{os.environ.get('GITHUB_SHA', 'unknown')}`", ""]
-
-          if after is None:
-              lines += ["**Could not read `lint-after.json`.** Check the Ruff cleanup step and uploaded artifact.", ""]
-          else:
-              before_count = len(before) if before is not None else "unknown"
-              files_after = {item.get("filename", "<unknown>") for item in after}
-              counts = collections.Counter(item.get("code", "UNKNOWN") for item in after)
-              lines += [
-                  "## Summary",
-                  f"- Findings before cleanup: **{before_count}**",
-                  f"- Findings after cleanup: **{len(after)}**",
-                  f"- Files with remaining findings: **{len(files_after)}**",
-                  f"- Findings resolved in this CI proposal: **{before_count - len(after) if isinstance(before_count, int) else 'unknown'}**",
-                  "",
-                  "## Counts by rule",
-                  "| Rule | Count |",
-                  "|---|---:|",
-              ]
-              lines += [f"| `{code}` | {count} |" for code, count in sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))]
-              if not counts:
-                  lines.append("| None | 0 |")
-              lines.append("")
-
-              # Non-E501 issues get source context because these may require semantic review.
-              lines += ["## Non-E501 findings — source context", ""]
-              non_style = [item for item in after if item.get("code") != "E501"]
-              if not non_style:
-                  lines.append("No non-E501 findings remain.")
-              for item in sorted(non_style, key=lambda item: (item.get("code", ""), item.get("filename", ""), item.get("location", {}).get("row", 0))):
-                  filename = item.get("filename", "<unknown>")
-                  path = Path(filename)
-                  if not path.is_absolute():
-                      path = Path.cwd() / path
-                  row = item.get("location", {}).get("row", 0)
-                  col = item.get("location", {}).get("column", 0)
-                  code = item.get("code", "UNKNOWN")
-                  message = item.get("message", "")
-                  lines += [f"### `{code}` — `{filename}:{row}:{col}`", message, ""]
-                  try:
-                      source = path.read_text(encoding="utf-8").splitlines()
-                      start = max(1, row - 2)
-                      end = min(len(source), row + 2)
-                      width = len(str(end))
-                      excerpt = [f"{number:>{width}} | {source[number - 1]}" for number in range(start, end + 1)]
-                      lines += ["```python", *excerpt, "```", ""]
-                  except (OSError, UnicodeDecodeError):
-                      lines += ["_Source context unavailable in runner workspace._", ""]
-
-              # E501 is summarized by file with exact line numbers and measured lengths.
-              e501 = [item for item in after if item.get("code") == "E501"]
-              grouped = collections.defaultdict(list)
-              for item in e501:
-                  grouped[item.get("filename", "<unknown>")].append(item)
-              lines += ["## E501 long lines — grouped by file", ""]
-              if not grouped:
-                  lines.append("No E501 findings remain.")
-              for filename, findings in sorted(grouped.items(), key=lambda pair: (-len(pair[1]), pair[0])):
-                  lines.append(f"### `{filename}` — {len(findings)} findings")
-                  locations = []
-                  for item in sorted(findings, key=lambda item: item.get("location", {}).get("row", 0)):
-                      row = item.get("location", {}).get("row", 0)
-                      col = item.get("location", {}).get("column", 0)
-                      path = Path(filename)
-                      if not path.is_absolute():
-                          path = Path.cwd() / path
-                      try:
-                          source = path.read_text(encoding="utf-8").splitlines()
-                          content = source[row - 1] if 0 < row <= len(source) else ""
-                          length = len(content)
-                      except (OSError, UnicodeDecodeError):
-                          content, length = "", "?"
-                      preview = content.strip().replace("`", "'")
-                      if len(preview) > 180:
-                          preview = preview[:177] + "..."
-                      locations.append(f"- L{row}:C{col} (length {length}) — `{preview}`")
-                  lines.extend(locations)
-                  lines.append("")
-
-              lines += [
-                  "## Interpretation", "",
-                  "This report is diagnostic only. The workflow's Ruff formatting and safe-fix proposal changes exist only on the CI runner and are exported as `ruff-autofix.patch`; they are not committed automatically.",
-                  "The remaining lint findings are not yet a strict CI gate. Review B023/B008 and other behavior-sensitive rules before changing application code.",
-                  "",
-              ]
-
-          report.parent.mkdir(parents=True, exist_ok=True)
-          report.write_text("\n".join(lines), encoding="utf-8")
-          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-          if summary_path:
-              with open(summary_path, "a", encoding="utf-8") as summary:
-                  summary.write(report.read_text(encoding="utf-8"))
-          print(f"Wrote {report}")
-          PYTHON
-
       - name: Compile Python sources
         run: uv run python -m compileall -q src tests
+
+      - name: Run Ruff formatting and lint checks
+        id: ruff
+        shell: bash
+        run: |
+          set +e
+          uv run ruff format --check . > ruff-format-check.txt 2>&1
+          format_status=$?
+          uv run ruff check . --output-format=json > ruff-check.json 2> ruff-check-stderr.txt
+          lint_status=$?
+          set -e
+
+          echo "format_status=${format_status}" >> "$GITHUB_OUTPUT"
+          echo "lint_status=${lint_status}" >> "$GITHUB_OUTPUT"
+          export RUFF_FORMAT_STATUS="$format_status"
+          export RUFF_LINT_STATUS="$lint_status"
+
+          python - <<'PYREPORT'
+          import json
+          import os
+          from collections import Counter
+          from pathlib import Path
+
+          format_status = os.environ.get("RUFF_FORMAT_STATUS", "unknown")
+          lint_status = os.environ.get("RUFF_LINT_STATUS", "unknown")
+          format_output = Path("ruff-format-check.txt").read_text(encoding="utf-8")
+          stderr_output = Path("ruff-check-stderr.txt").read_text(encoding="utf-8")
+          try:
+              diagnostics = json.loads(Path("ruff-check.json").read_text(encoding="utf-8"))
+              if not isinstance(diagnostics, list):
+                  raise ValueError("Ruff JSON output was not a list")
+          except Exception as exc:  # keep the diagnostic step itself resilient
+              diagnostics = []
+              stderr_output += f"\nCould not parse Ruff JSON output: {exc}\n"
+
+          counts = Counter(item.get("code", "UNKNOWN") for item in diagnostics)
+          lines = [
+              "## Ruff validation",
+              f"- Format check exit status: **{format_status}**",
+              f"- Lint check exit status: **{lint_status}**",
+              f"- Remaining lint findings: **{len(diagnostics)}**",
+              "",
+              "### Findings by rule",
+          ]
+          if counts:
+              lines.extend(f"- `{rule}`: {count}" for rule, count in sorted(counts.items()))
+          else:
+              lines.append("- None")
+          if format_output.strip():
+              lines.extend(["", "### Formatter output", "```text", format_output.rstrip(), "```"])
+          if diagnostics:
+              lines.extend(["", "### Lint diagnostics"])
+              for item in diagnostics:
+                  location = item.get("location") or {}
+                  path = item.get("filename", "<unknown>")
+                  try:
+                      path = str(Path(path).resolve().relative_to(Path.cwd().resolve()))
+                  except (ValueError, OSError):
+                      pass
+                  lines.append(
+                      f"- `{path}:{location.get('row', '?')}:{location.get('column', '?')}` "
+                      f"`{item.get('code', 'UNKNOWN')}` — {item.get('message', '')}"
+                  )
+          if stderr_output.strip():
+              lines.extend(["", "### Ruff execution diagnostics", "```text", stderr_output.rstrip(), "```"])
+
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+              summary.write("\n".join(lines) + "\n")
+          PYREPORT
 
       - name: Run non-PostgreSQL unit and framework tests
         run: uv run pytest -m "not integration"
@@ -355,11 +172,27 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload Ruff automatic-cleanup proposal
+      - name: Upload Ruff diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ruff-autofix-proposal-${{ github.run_number }}
-          path: build/ruff-cleanup/
+          name: ruff-validation-${{ github.run_number }}
+          path: |
+            ruff-format-check.txt
+            ruff-check.json
+            ruff-check-stderr.txt
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Enforce Ruff checks
+        if: always()
+        shell: bash
+        run: |
+          if [[ "${{ steps.ruff.outputs.format_status }}" != "0" ]]; then
+            echo "::error::Ruff formatting check failed."
+            exit 1
+          fi
+          if [[ "${{ steps.ruff.outputs.lint_status }}" != "0" ]]; then
+            echo "::error::Ruff lint check failed."
+            exit 1
+          fi

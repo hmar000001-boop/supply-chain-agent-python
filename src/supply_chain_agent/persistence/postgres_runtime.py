@@ -7,7 +7,7 @@ from typing import Any
 
 from ..memory.common import MemoryScopeId
 from .codec import dumps, loads
-from .errors import PlannerCheckpointConflict, PersistenceConflict, ScopeMismatchError
+from .errors import PersistenceConflict, PlannerCheckpointConflict, ScopeMismatchError
 from .records import (
     ApprovalStatus,
     ExecutionArtifactRecord,
@@ -15,7 +15,6 @@ from .records import (
     PersistedApproval,
     PlannerSessionCheckpoint,
 )
-
 
 def _check_scope(expected: str, actual: MemoryScopeId) -> None:
     if expected != actual.value:
@@ -33,20 +32,36 @@ class PostgresPlannerSessionStore:
         _check_scope(self._scope, checkpoint.scope_id)
         if checkpoint.revision != 0:
             raise ValueError("new planner session must start at revision zero")
-        with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
+        with (
+            self._pool.connection() as connection,
+            connection.transaction(),
+            connection.cursor() as cursor,
+        ):
             cursor.execute(
                 """INSERT INTO planner_session
-                   (scope_id,session_id,planner_id,request_fingerprint,algorithm_fingerprint,revision,
+                   (scope_id,session_id,planner_id,request_fingerprint,algorithm_fingerprint,
+                   revision,
                     status,counters,payload,created_at,updated_at)
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s)
                    ON CONFLICT DO NOTHING RETURNING session_id""",
-                (self._scope, checkpoint.session_id, checkpoint.planner_id,
-                 checkpoint.request_fingerprint, checkpoint.algorithm_fingerprint,
-                 checkpoint.revision, checkpoint.status.value, dumps(checkpoint.counters),
-                 dumps(checkpoint), checkpoint.created_at, checkpoint.updated_at),
+                (
+                    self._scope,
+                    checkpoint.session_id,
+                    checkpoint.planner_id,
+                    checkpoint.request_fingerprint,
+                    checkpoint.algorithm_fingerprint,
+                    checkpoint.revision,
+                    checkpoint.status.value,
+                    dumps(checkpoint.counters),
+                    dumps(checkpoint),
+                    checkpoint.created_at,
+                    checkpoint.updated_at,
+                ),
             )
             if cursor.fetchone() is None:
-                raise PlannerCheckpointConflict("planner session already exists in this memory scope")
+                raise PlannerCheckpointConflict(
+                    "planner session already exists in this memory scope"
+                )
 
     def find(
         self,
@@ -64,9 +79,15 @@ class PostgresPlannerSessionStore:
         if row is None:
             return None
         checkpoint = loads(row[0])
-        if request_fingerprint is not None and checkpoint.request_fingerprint != request_fingerprint:
+        if (
+            request_fingerprint is not None
+            and checkpoint.request_fingerprint != request_fingerprint
+        ):
             raise PlannerCheckpointConflict("planner session request fingerprint does not match")
-        if algorithm_fingerprint is not None and checkpoint.algorithm_fingerprint != algorithm_fingerprint:
+        if (
+            algorithm_fingerprint is not None
+            and checkpoint.algorithm_fingerprint != algorithm_fingerprint
+        ):
             raise PlannerCheckpointConflict("planner session algorithm fingerprint does not match")
         return checkpoint
 
@@ -74,7 +95,11 @@ class PostgresPlannerSessionStore:
         _check_scope(self._scope, checkpoint.scope_id)
         if checkpoint.revision != expected_revision + 1:
             raise ValueError("planner session update must advance exactly one revision")
-        with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
+        with (
+            self._pool.connection() as connection,
+            connection.transaction(),
+            connection.cursor() as cursor,
+        ):
             cursor.execute(
                 """UPDATE planner_session
                    SET revision=%s,status=%s,counters=%s::jsonb,payload=%s::jsonb,updated_at=%s
@@ -82,10 +107,21 @@ class PostgresPlannerSessionStore:
                      AND request_fingerprint=%s AND algorithm_fingerprint=%s AND created_at=%s
                      AND updated_at<=%s
                    RETURNING session_id""",
-                (checkpoint.revision, checkpoint.status.value, dumps(checkpoint.counters),
-                 dumps(checkpoint), checkpoint.updated_at, self._scope, checkpoint.session_id,
-                 expected_revision, checkpoint.planner_id, checkpoint.request_fingerprint,
-                 checkpoint.algorithm_fingerprint, checkpoint.created_at, checkpoint.updated_at),
+                (
+                    checkpoint.revision,
+                    checkpoint.status.value,
+                    dumps(checkpoint.counters),
+                    dumps(checkpoint),
+                    checkpoint.updated_at,
+                    self._scope,
+                    checkpoint.session_id,
+                    expected_revision,
+                    checkpoint.planner_id,
+                    checkpoint.request_fingerprint,
+                    checkpoint.algorithm_fingerprint,
+                    checkpoint.created_at,
+                    checkpoint.updated_at,
+                ),
             )
             return cursor.fetchone() is not None
 
@@ -93,10 +129,14 @@ class PostgresPlannerSessionStore:
 class PostgresApprovalRepository:
     """Persistent host-approval records bound to an exact plan and intention version."""
 
-    _TERMINAL = frozenset({
-        ApprovalStatus.APPROVED, ApprovalStatus.DENIED,
-        ApprovalStatus.EXPIRED, ApprovalStatus.REVOKED,
-    })
+    _TERMINAL = frozenset(
+        {
+            ApprovalStatus.APPROVED,
+            ApprovalStatus.DENIED,
+            ApprovalStatus.EXPIRED,
+            ApprovalStatus.REVOKED,
+        }
+    )
 
     def __init__(self, pool: Any, scope_id: MemoryScopeId) -> None:
         self._pool = pool
@@ -106,7 +146,11 @@ class PostgresApprovalRepository:
         _check_scope(self._scope, approval.scope_id)
         if approval.status != ApprovalStatus.PENDING or approval.revision != 0:
             raise ValueError("new approval must be PENDING at revision zero")
-        with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
+        with (
+            self._pool.connection() as connection,
+            connection.transaction(),
+            connection.cursor() as cursor,
+        ):
             cursor.execute(
                 """INSERT INTO runtime_approval
                    (scope_id,approval_id,execution_id,candidate_set_id,candidate_id,intention_id,
@@ -135,7 +179,11 @@ class PostgresApprovalRepository:
             raise ValueError("approval update must preserve identity and advance one revision")
         if replacement.status not in self._TERMINAL:
             raise ValueError("approval can only transition from PENDING to a terminal decision")
-        with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
+        with (
+            self._pool.connection() as connection,
+            connection.transaction(),
+            connection.cursor() as cursor,
+        ):
             cursor.execute(
                 """UPDATE runtime_approval SET status=%s,revision=%s,decided_at=%s,payload=%s::jsonb
                    WHERE scope_id=%s AND approval_id=%s AND revision=%s AND status='PENDING'
@@ -143,20 +191,41 @@ class PostgresApprovalRepository:
                      AND intention_id=%s AND intention_version=%s
                      AND expires_at=%s AND created_at=%s
                    RETURNING approval_id""",
-                (replacement.status.value, replacement.revision, replacement.decided_at,
-                 dumps(replacement), self._scope, approval_id, expected_revision,
-                 replacement.execution_id, replacement.candidate_set_id, replacement.candidate_id,
-                 replacement.intention_id, replacement.intention_version,
-                 replacement.expires_at, replacement.created_at),
+                (
+                    replacement.status.value,
+                    replacement.revision,
+                    replacement.decided_at,
+                    dumps(replacement),
+                    self._scope,
+                    approval_id,
+                    expected_revision,
+                    replacement.execution_id,
+                    replacement.candidate_set_id,
+                    replacement.candidate_id,
+                    replacement.intention_id,
+                    replacement.intention_version,
+                    replacement.expires_at,
+                    replacement.created_at,
+                ),
             )
             return cursor.fetchone() is not None
 
     @staticmethod
     def _columns(value: PersistedApproval) -> tuple[Any, ...]:
         return (
-            value.scope_id.value, value.approval_id, value.execution_id, value.candidate_set_id,
-            value.candidate_id, value.intention_id, value.intention_version, value.status.value,
-            value.revision, value.expires_at, value.created_at, value.decided_at, dumps(value),
+            value.scope_id.value,
+            value.approval_id,
+            value.execution_id,
+            value.candidate_set_id,
+            value.candidate_id,
+            value.intention_id,
+            value.intention_version,
+            value.status.value,
+            value.revision,
+            value.expires_at,
+            value.created_at,
+            value.decided_at,
+            dumps(value),
         )
 
 
@@ -171,14 +240,24 @@ class PostgresObservationStore:
         _check_scope(self._scope, observation.scope_id)
         if payload_fingerprint(observation.observation) != observation.fingerprint:
             raise ValueError("observation fingerprint does not match its canonical payload")
-        with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
+        with (
+            self._pool.connection() as connection,
+            connection.transaction(),
+            connection.cursor() as cursor,
+        ):
             cursor.execute(
                 """INSERT INTO external_observation
                    (scope_id,observation_id,execution_id,payload_fingerprint,payload,observed_at)
                    VALUES (%s,%s,%s,%s,%s::jsonb,%s)
                    ON CONFLICT DO NOTHING RETURNING payload""",
-                (self._scope, observation.observation_id, observation.execution_id,
-                 observation.fingerprint, dumps(observation), observation.observed_at),
+                (
+                    self._scope,
+                    observation.observation_id,
+                    observation.execution_id,
+                    observation.fingerprint,
+                    dumps(observation),
+                    observation.observed_at,
+                ),
             )
             row = cursor.fetchone()
             if row is not None:
@@ -193,7 +272,9 @@ class PostgresObservationStore:
                 raise PersistenceConflict("observation ID was reused with different content")
             value = loads(existing[0])
             if value != observation:
-                raise PersistenceConflict("observation ID fingerprint collision or payload mismatch")
+                raise PersistenceConflict(
+                    "observation ID fingerprint collision or payload mismatch"
+                )
             return value
 
     def find(self, observation_id: str) -> ObservationRecord | None:
@@ -228,14 +309,26 @@ class PostgresExecutionArtifactStore:
         _check_scope(self._scope, artifact.scope_id)
         if payload_fingerprint(artifact.payload) != artifact.fingerprint:
             raise ValueError("execution artifact fingerprint does not match its canonical payload")
-        with self._pool.connection() as connection, connection.transaction(), connection.cursor() as cursor:
+        with (
+            self._pool.connection() as connection,
+            connection.transaction(),
+            connection.cursor() as cursor,
+        ):
             cursor.execute(
                 """INSERT INTO runtime_execution_artifact
-                   (scope_id,artifact_id,execution_id,artifact_kind,payload_fingerprint,payload,created_at)
+                   (scope_id,artifact_id,execution_id,artifact_kind,payload_fingerprint,payload,
+                   created_at)
                    VALUES (%s,%s,%s,%s,%s,%s::jsonb,%s)
                    ON CONFLICT DO NOTHING RETURNING payload""",
-                (self._scope, artifact.artifact_id, artifact.execution_id, artifact.kind,
-                 artifact.fingerprint, dumps(artifact), artifact.created_at),
+                (
+                    self._scope,
+                    artifact.artifact_id,
+                    artifact.execution_id,
+                    artifact.kind,
+                    artifact.fingerprint,
+                    dumps(artifact),
+                    artifact.created_at,
+                ),
             )
             row = cursor.fetchone()
             if row is not None:
@@ -256,7 +349,10 @@ class PostgresExecutionArtifactStore:
     def find(self, artifact_id: str) -> ExecutionArtifactRecord | None:
         with self._pool.connection() as connection, connection.cursor() as cursor:
             cursor.execute(
-                "SELECT payload FROM runtime_execution_artifact WHERE scope_id=%s AND artifact_id=%s",
+                (
+                    "SELECT payload FROM runtime_execution_artifact WHERE scope_id=%s AND "
+                    "artifact_id=%s"
+                ),
                 (self._scope, artifact_id),
             )
             row = cursor.fetchone()

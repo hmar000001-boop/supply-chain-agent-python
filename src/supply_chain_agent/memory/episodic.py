@@ -97,7 +97,9 @@ class Episode:
         if self.reviewed_by is not None:
             object.__setattr__(self, "reviewed_by", require_text(self.reviewed_by, "reviewed_by"))
         if self.idempotency_key is not None:
-            object.__setattr__(self, "idempotency_key", require_text(self.idempotency_key, "idempotency_key"))
+            object.__setattr__(
+                self, "idempotency_key", require_text(self.idempotency_key, "idempotency_key")
+            )
         if self.verified_at is not None:
             require_aware(self.verified_at, "verified_at")
         if self.rejected_at is not None:
@@ -113,26 +115,50 @@ class Episode:
         for event in self.events:
             all_evidence.extend(event.evidence)
         object.__setattr__(self, "evidence", unique_preserving_order(all_evidence))
-        has_review = self.reviewed_by is not None or self.verified_at is not None or self.rejected_at is not None
+        has_review = (
+            self.reviewed_by is not None
+            or self.verified_at is not None
+            or self.rejected_at is not None
+        )
         if self.status == EpisodeStatus.RECORDED:
             if has_review or self.review_evidence is not None or self.superseded_at is not None:
                 raise ValueError("recorded episode cannot contain review or supersession metadata")
             if self.retention_until is None:
                 raise ValueError("recorded episode requires an unverified-retention deadline")
-        elif self.status in (EpisodeStatus.VERIFIED, EpisodeStatus.REJECTED, EpisodeStatus.SUPERSEDED):
+        elif self.status in (
+            EpisodeStatus.VERIFIED,
+            EpisodeStatus.REJECTED,
+            EpisodeStatus.SUPERSEDED,
+        ):
             if self.reviewed_by is None or self.review_evidence is None:
                 raise ValueError("reviewed episode requires reviewer and review evidence")
-            review_at = self.verified_at if self.status in (EpisodeStatus.VERIFIED, EpisodeStatus.SUPERSEDED) else self.rejected_at
+            review_at = (
+                self.verified_at
+                if self.status in (EpisodeStatus.VERIFIED, EpisodeStatus.SUPERSEDED)
+                else self.rejected_at
+            )
             if review_at is None or review_at < self.recorded_at:
                 raise ValueError("episode review requires a time on or after recording")
             if self.retention_until is not None:
                 raise ValueError("reviewed episode is not subject to unverified retention")
-            if self.status == EpisodeStatus.VERIFIED and (self.rejected_at is not None or self.superseded_at is not None):
-                raise ValueError("verified episode cannot contain rejection or supersession metadata")
-            if self.status == EpisodeStatus.REJECTED and (self.verified_at is not None or self.superseded_at is not None):
-                raise ValueError("rejected episode cannot contain verification or supersession metadata")
+            if self.status == EpisodeStatus.VERIFIED and (
+                self.rejected_at is not None or self.superseded_at is not None
+            ):
+                raise ValueError(
+                    "verified episode cannot contain rejection or supersession metadata"
+                )
+            if self.status == EpisodeStatus.REJECTED and (
+                self.verified_at is not None or self.superseded_at is not None
+            ):
+                raise ValueError(
+                    "rejected episode cannot contain verification or supersession metadata"
+                )
             if self.status == EpisodeStatus.SUPERSEDED:
-                if self.verified_at is None or self.rejected_at is not None or self.superseded_at is None:
+                if (
+                    self.verified_at is None
+                    or self.rejected_at is not None
+                    or self.superseded_at is None
+                ):
                     raise ValueError("superseded episode must preserve verification metadata")
                 if self.superseded_at < self.verified_at:
                     raise ValueError("episode supersession cannot precede verification")
@@ -178,7 +204,9 @@ class InMemoryEpisodeRepository:
                 fingerprint = _episode_fingerprint(episode)
                 existing = self._idempotency.get(key)
                 if existing and existing[1] != fingerprint:
-                    raise MemoryConflictError("episode idempotency key was reused for different content")
+                    raise MemoryConflictError(
+                        "episode idempotency key was reused for different content"
+                    )
                 if existing:
                     return self._items[existing[0]]
                 self._idempotency[key] = (episode.id, fingerprint)
@@ -207,7 +235,9 @@ class InMemoryEpisodeRepository:
                     continue
                 if query.entity is not None and query.entity not in episode.entities:
                     continue
-                trusted_at_query = episode.status == EpisodeStatus.VERIFIED and episode.verified_at is not None
+                trusted_at_query = (
+                    episode.status == EpisodeStatus.VERIFIED and episode.verified_at is not None
+                )
                 historical_before_supersession = (
                     episode.status == EpisodeStatus.SUPERSEDED
                     and episode.verified_at is not None
@@ -218,15 +248,21 @@ class InMemoryEpisodeRepository:
                     continue
                 if episode.verified_at and episode.verified_at <= query.known_at:
                     matches.append(episode)
-            return tuple(sorted(matches, key=lambda item: (item.completed_at, item.id), reverse=True)[: query.limit])
+            return tuple(
+                sorted(matches, key=lambda item: (item.completed_at, item.id), reverse=True)[
+                    : query.limit
+                ]
+            )
 
     def delete_expired_unverified(self, at: datetime) -> int:
         require_aware(at, "at")
         with self._lock:
             doomed = [
-                key for key, item in self._items.items()
+                key
+                for key, item in self._items.items()
                 if item.status == EpisodeStatus.RECORDED
-                and item.retention_until is not None and item.retention_until <= at
+                and item.retention_until is not None
+                and item.retention_until <= at
             ]
             for key in doomed:
                 del self._items[key]
@@ -259,15 +295,29 @@ class EpisodicMemoryService:
         provenance: Provenance,
         idempotency_key: str | None = None,
     ) -> Episode:
-        if provenance.is_model_derived and not evidence and not any(event.evidence for event in events):
+        if (
+            provenance.is_model_derived
+            and not evidence
+            and not any(event.evidence for event in events)
+        ):
             raise ValueError("model-derived episode requires explicit evidence")
         if provenance.recorded_at != recorded_at:
             raise ValueError("episode recorded_at must match provenance recorded_at")
         item = Episode(
-            id=str(uuid4()), scope_id=scope_id, title=title, summary=summary, outcome=outcome,
-            started_at=started_at, completed_at=completed_at, recorded_at=recorded_at,
-            entities=tuple(entities), events=tuple(events), evidence=tuple(evidence), provenance=provenance,
-            retention_until=recorded_at + self._retention, idempotency_key=idempotency_key,
+            id=str(uuid4()),
+            scope_id=scope_id,
+            title=title,
+            summary=summary,
+            outcome=outcome,
+            started_at=started_at,
+            completed_at=completed_at,
+            recorded_at=recorded_at,
+            entities=tuple(entities),
+            events=tuple(events),
+            evidence=tuple(evidence),
+            provenance=provenance,
+            retention_until=recorded_at + self._retention,
+            idempotency_key=idempotency_key,
         )
         return self._repository.insert(item)
 
@@ -283,8 +333,12 @@ class EpisodicMemoryService:
         return item
 
     def verify(
-        self, episode_id: str, expected_version: int, reviewer: str,
-        review_evidence: EvidenceReference, at: datetime,
+        self,
+        episode_id: str,
+        expected_version: int,
+        reviewer: str,
+        review_evidence: EvidenceReference,
+        at: datetime,
     ) -> Episode:
         reviewer = require_text(reviewer, "reviewer")
         if review_evidence is None:
@@ -297,15 +351,24 @@ class EpisodicMemoryService:
         if at < current.recorded_at:
             raise ValueError("verification cannot precede recording")
         updated = replace(
-            current, status=EpisodeStatus.VERIFIED, version=current.version + 1,
-            retention_until=None, verified_at=at, reviewed_by=reviewer, review_evidence=review_evidence,
+            current,
+            status=EpisodeStatus.VERIFIED,
+            version=current.version + 1,
+            retention_until=None,
+            verified_at=at,
+            reviewed_by=reviewer,
+            review_evidence=review_evidence,
             evidence=unique_preserving_order((*current.evidence, review_evidence)),
         )
         return self._repository.compare_and_set(updated, expected_version)
 
     def reject(
-        self, episode_id: str, expected_version: int, reviewer: str,
-        review_evidence: EvidenceReference, at: datetime,
+        self,
+        episode_id: str,
+        expected_version: int,
+        reviewer: str,
+        review_evidence: EvidenceReference,
+        at: datetime,
     ) -> Episode:
         reviewer = require_text(reviewer, "reviewer")
         if review_evidence is None:
@@ -318,8 +381,13 @@ class EpisodicMemoryService:
         if at < current.recorded_at:
             raise ValueError("rejection cannot precede recording")
         updated = replace(
-            current, status=EpisodeStatus.REJECTED, version=current.version + 1,
-            retention_until=None, rejected_at=at, reviewed_by=reviewer, review_evidence=review_evidence,
+            current,
+            status=EpisodeStatus.REJECTED,
+            version=current.version + 1,
+            retention_until=None,
+            rejected_at=at,
+            reviewed_by=reviewer,
+            review_evidence=review_evidence,
         )
         return self._repository.compare_and_set(updated, expected_version)
 
@@ -332,8 +400,11 @@ class EpisodicMemoryService:
         if current.verified_at and at < current.verified_at:
             raise ValueError("supersession cannot precede verification")
         updated = replace(
-            current, status=EpisodeStatus.SUPERSEDED,
-            version=current.version + 1, retention_until=None, superseded_at=at,
+            current,
+            status=EpisodeStatus.SUPERSEDED,
+            version=current.version + 1,
+            retention_until=None,
+            superseded_at=at,
         )
         return self._repository.compare_and_set(updated, expected_version)
 
@@ -361,26 +432,17 @@ def _episode_fingerprint(episode: Episode) -> str:
         "outcome": episode.outcome.value,
         "startedAt": episode.started_at.isoformat(),
         "completedAt": episode.completed_at.isoformat(),
-        "entities": [
-            [item.entity_type, item.entity_id]
-            for item in episode.entities
-        ],
+        "entities": [[item.entity_type, item.entity_id] for item in episode.entities],
         "events": [
             {
                 "eventType": event.event_type,
                 "description": event.description,
                 "occurredAt": event.occurred_at.isoformat(),
-                "evidence": [
-                    [item.evidence_type, item.evidence_id]
-                    for item in event.evidence
-                ],
+                "evidence": [[item.evidence_type, item.evidence_id] for item in event.evidence],
             }
             for event in episode.events
         ],
-        "evidence": [
-            [item.evidence_type, item.evidence_id]
-            for item in episode.evidence
-        ],
+        "evidence": [[item.evidence_type, item.evidence_id] for item in episode.evidence],
         "provenance": {
             "source": episode.provenance.source.value,
             "sourceId": episode.provenance.source_id,

@@ -3,18 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 from time import perf_counter
 from typing import Protocol
 
 from ..memory.common import EvidenceReference
-
 from .contracts import (
     PlannerId,
     PlannerTerminationReason,
+    PlannerTraceNode,
     PlanningRequest,
     PlanningResult,
-    PlannerTraceNode,
     PlanningStatistics,
     PlanningWorldModel,
 )
@@ -52,7 +51,9 @@ class ScriptedSequentialDecisionProvider:
 class SequentialReasoningPlanner:
     id = PlannerId.COT_SEQUENTIAL
 
-    def __init__(self, world_model: PlanningWorldModel, provider: SequentialDecisionProvider) -> None:
+    def __init__(
+        self, world_model: PlanningWorldModel, provider: SequentialDecisionProvider
+    ) -> None:
         self._world_model = world_model
         self._provider = provider
 
@@ -84,20 +85,31 @@ class SequentialReasoningPlanner:
                 break
             if not set(decision.cited_evidence).issubset(set(request.evidence)):
                 reason = PlannerTerminationReason.INVALID_PROPOSAL
-                explanation = "Decision provider cited evidence outside the trusted planning request."
+                explanation = (
+                    "Decision provider cited evidence outside the trusted planning request."
+                )
                 break
             if decision.action_id is None:
                 reason = PlannerTerminationReason.STOPPED_BY_STRATEGY
-                explanation = decision.explanation or "Strategy explicitly stopped; no action was invented."
+                explanation = (
+                    decision.explanation or "Strategy explicitly stopped; no action was invented."
+                )
                 break
-            chosen = next((action for action in available
-                           if action.planning_action_id == decision.action_id), None)
+            chosen = next(
+                (action for action in available if action.planning_action_id == decision.action_id),
+                None,
+            )
             if chosen is None:
                 reason = PlannerTerminationReason.INVALID_PROPOSAL
-                explanation = f"Proposed action is not in the current trusted action set: {decision.action_id}"
+                explanation = (
+                    f"Proposed action is not in the current trusted action set: "
+                    f"{decision.action_id}"
+                )
                 break
-            if (expansions >= request.budget.max_expansions
-                    or evaluations >= request.budget.max_evaluations):
+            if (
+                expansions >= request.budget.max_expansions
+                or evaluations >= request.budget.max_evaluations
+            ):
                 reason = PlannerTerminationReason.SEARCH_BUDGET_EXHAUSTED
                 break
             next_state = self._world_model.apply(request, state, chosen)
@@ -125,27 +137,50 @@ class SequentialReasoningPlanner:
         candidate = None
         if state.action_path and reason != PlannerTerminationReason.INVALID_PROPOSAL:
             candidate = build_candidate(
-                request, state, "CoT-style sequential proposal evaluated by deterministic simulator replay.",
-                self._world_model, last_evaluation,
+                request,
+                state,
+                "CoT-style sequential proposal evaluated by deterministic simulator replay.",
+                self._world_model,
+                last_evaluation,
             )
         candidates = (candidate,) if candidate is not None else ()
-        if candidate is None and state.action_path and reason in (
-            PlannerTerminationReason.COMPLETED, PlannerTerminationReason.MAX_DEPTH_REACHED,
-            PlannerTerminationReason.STOPPED_BY_STRATEGY,
+        if (
+            candidate is None
+            and state.action_path
+            and reason
+            in (
+                PlannerTerminationReason.COMPLETED,
+                PlannerTerminationReason.MAX_DEPTH_REACHED,
+                PlannerTerminationReason.STOPPED_BY_STRATEGY,
+            )
         ):
             reason = PlannerTerminationReason.NO_FEASIBLE_CANDIDATES
         stats = PlanningStatistics(
-            expansions, evaluations, model_calls, 0, pruned, 0, perf_counter() - started,
+            expansions,
+            evaluations,
+            model_calls,
+            0,
+            pruned,
+            0,
+            perf_counter() - started,
         )
         trace_nodes = tuple(
             PlannerTraceNode(
-                f"depth-{depth}", None if depth == 1 else f"depth-{depth - 1}", action_id,
-                depth, 0.0, 0, "LINEAR_STEP",
-            ) for depth, action_id in trace
+                f"depth-{depth}",
+                None if depth == 1 else f"depth-{depth - 1}",
+                action_id,
+                depth,
+                0.0,
+                0,
+                "LINEAR_STEP",
+            )
+            for depth, action_id in trace
         )
         return PlanningResult(self.id, candidates, reason, stats, explanation, trace_nodes)
 
     @staticmethod
     def _expired(request: PlanningRequest, started: float) -> bool:
-        return (perf_counter() - started >= request.budget.max_runtime.total_seconds()
-                or datetime.now(timezone.utc) >= request.budget.deadline)
+        return (
+            perf_counter() - started >= request.budget.max_runtime.total_seconds()
+            or datetime.now(UTC) >= request.budget.deadline
+        )

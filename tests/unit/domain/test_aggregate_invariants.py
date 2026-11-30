@@ -2,6 +2,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
+from tests.support.scenarios import LINE, LOT, NOW, ORDER, PRODUCT, q, world
 
 from supply_chain_agent.domain import (
     DomainViolation,
@@ -17,7 +18,6 @@ from supply_chain_agent.domain import (
     SubstitutionStatus,
     UnitOfMeasure,
 )
-from tests.support.scenarios import LINE, LOT, NOW, ORDER, PRODUCT, q, world
 
 
 def test_purchase_order_lifecycle_invariants() -> None:

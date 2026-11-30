@@ -7,7 +7,7 @@ from datetime import datetime
 
 from .common import EntityReference, MemoryNotFoundError, MemoryScopeId, require_aware
 from .episodic import Episode, EpisodeQuery, EpisodeRepository
-from .procedural import ProcedureVersion, ProceduralMemoryRepository
+from .procedural import ProceduralMemoryRepository, ProcedureVersion
 from .semantic import SemanticFact, SemanticFactQuery, SemanticFactRepository
 from .working import WorkingMemoryRepository, WorkingMemorySnapshot
 
@@ -62,16 +62,29 @@ class MemoryRetrievalService:
                 raise PermissionError("working-memory scope does not match retrieval scope")
             if working.expires_at <= query.known_at:
                 raise MemoryNotFoundError("working memory has expired at requested knowledge time")
-        episodes = self._episodic.find_verified(EpisodeQuery(
-            query.scope_id, query.entity, query.known_at, query.limit_per_type,
-        ))
+        episodes = self._episodic.find_verified(
+            EpisodeQuery(
+                query.scope_id,
+                query.entity,
+                query.known_at,
+                query.limit_per_type,
+            )
+        )
         facts: tuple[SemanticFact, ...] = ()
         if query.entity is not None:
-            facts = self._semantic.find_active(SemanticFactQuery(
-                query.scope_id, query.entity, query.semantic_predicate,
-                query.valid_at, query.known_at, query.limit_per_type,
-            ))
+            facts = self._semantic.find_active(
+                SemanticFactQuery(
+                    query.scope_id,
+                    query.entity,
+                    query.semantic_predicate,
+                    query.valid_at,
+                    query.known_at,
+                    query.limit_per_type,
+                )
+            )
         procedures = self._procedural.find_active_at(
-            query.scope_id, query.known_at, query.limit_per_type,
+            query.scope_id,
+            query.known_at,
+            query.limit_per_type,
         )
         return MemoryRetrievalResult(working, episodes, facts, procedures)

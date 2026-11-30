@@ -83,7 +83,9 @@ class PlanningAction:
     requires_approval: bool = True
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "planning_action_id", require_text(self.planning_action_id, "planning_action_id"))
+        object.__setattr__(
+            self, "planning_action_id", require_text(self.planning_action_id, "planning_action_id")
+        )
         object.__setattr__(self, "descriptor_id", require_text(self.descriptor_id, "descriptor_id"))
         object.__setattr__(self, "description", require_text(self.description, "description"))
         if self.planning_action_id != self.command.command_id:
@@ -92,8 +94,14 @@ class PlanningAction:
             raise ValueError("estimated_utility must be in [0,1]")
         if not 0.0 <= self.risk_estimate <= 1.0:
             raise ValueError("risk_estimate must be in [0,1]")
-        object.__setattr__(self, "supporting_evidence", unique_preserving_order(self.supporting_evidence))
-        object.__setattr__(self, "assumptions", tuple(dict.fromkeys(require_text(item, "assumption") for item in self.assumptions)))
+        object.__setattr__(
+            self, "supporting_evidence", unique_preserving_order(self.supporting_evidence)
+        )
+        object.__setattr__(
+            self,
+            "assumptions",
+            tuple(dict.fromkeys(require_text(item, "assumption") for item in self.assumptions)),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,7 +111,9 @@ class PlanningObjective:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "id", require_text(self.id, "objective id"))
-        object.__setattr__(self, "description", require_text(self.description, "objective description"))
+        object.__setattr__(
+            self, "description", require_text(self.description, "objective description")
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,9 +132,13 @@ class PlanningRequest:
     def __post_init__(self) -> None:
         object.__setattr__(self, "execution_id", require_text(self.execution_id, "execution_id"))
         object.__setattr__(self, "evidence", unique_preserving_order(self.evidence))
-        object.__setattr__(self, "allowed_descriptor_ids", frozenset(
-            require_text(item, "allowed descriptor id") for item in self.allowed_descriptor_ids
-        ))
+        object.__setattr__(
+            self,
+            "allowed_descriptor_ids",
+            frozenset(
+                require_text(item, "allowed descriptor id") for item in self.allowed_descriptor_ids
+            ),
+        )
         object.__setattr__(self, "candidate_actions", tuple(self.candidate_actions))
         if not 0.0 <= self.max_aggregate_risk <= 1.0:
             raise ValueError("max_aggregate_risk must be in [0,1]")
@@ -133,11 +147,21 @@ class PlanningRequest:
         ids = [action.planning_action_id for action in self.candidate_actions]
         if len(ids) != len(set(ids)):
             raise ValueError("candidate action identifiers must be unique")
-        if any(action.descriptor_id not in self.allowed_descriptor_ids for action in self.candidate_actions):
-            raise PermissionError("candidate action is not present in the trusted allowed action set")
+        if any(
+            action.descriptor_id not in self.allowed_descriptor_ids
+            for action in self.candidate_actions
+        ):
+            raise PermissionError(
+                "candidate action is not present in the trusted allowed action set"
+            )
         supplied_evidence = set(self.evidence)
-        if any(not set(action.supporting_evidence).issubset(supplied_evidence) for action in self.candidate_actions):
-            raise PermissionError("candidate action cites evidence outside the trusted planning request")
+        if any(
+            not set(action.supporting_evidence).issubset(supplied_evidence)
+            for action in self.candidate_actions
+        ):
+            raise PermissionError(
+                "candidate action cites evidence outside the trusted planning request"
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,7 +189,9 @@ class PlanningState:
 
     def advance(self, next_world: object, action: PlanningAction) -> PlanningState:
         return PlanningState(
-            self.objective_id, self.root_world_version, next_world,
+            self.objective_id,
+            self.root_world_version,
+            next_world,
             (*self.action_path, action),
             unique_preserving_order((*self.evidence, *action.supporting_evidence)),
         )
@@ -207,11 +233,15 @@ class PlanCandidate:
     def __post_init__(self) -> None:
         object.__setattr__(self, "candidate_id", require_text(self.candidate_id, "candidate_id"))
         object.__setattr__(self, "objective_id", require_text(self.objective_id, "objective_id"))
-        object.__setattr__(self, "concise_rationale", require_text(self.concise_rationale, "concise_rationale"))
+        object.__setattr__(
+            self, "concise_rationale", require_text(self.concise_rationale, "concise_rationale")
+        )
         if not self.actions:
             raise ValueError("plan candidate must contain at least one action")
         object.__setattr__(self, "actions", tuple(self.actions))
-        object.__setattr__(self, "supporting_evidence", unique_preserving_order(self.supporting_evidence))
+        object.__setattr__(
+            self, "supporting_evidence", unique_preserving_order(self.supporting_evidence)
+        )
         object.__setattr__(self, "assumptions", tuple(dict.fromkeys(self.assumptions)))
         if self.final_world.version != self.root_world_version + len(self.actions):
             raise ValueError("candidate final world version does not match its action count")
@@ -252,8 +282,12 @@ class PlanningResult:
 
 class PlanningWorldModel(Protocol):
     def initial_state(self, request: PlanningRequest) -> PlanningState: ...
-    def available_actions(self, request: PlanningRequest, state: PlanningState) -> tuple[PlanningAction, ...]: ...
-    def apply(self, request: PlanningRequest, state: PlanningState, action: PlanningAction) -> PlanningState | None: ...
+    def available_actions(
+        self, request: PlanningRequest, state: PlanningState
+    ) -> tuple[PlanningAction, ...]: ...
+    def apply(
+        self, request: PlanningRequest, state: PlanningState, action: PlanningAction
+    ) -> PlanningState | None: ...
     def evaluate(self, request: PlanningRequest, state: PlanningState) -> PlanEvaluation: ...
 
 

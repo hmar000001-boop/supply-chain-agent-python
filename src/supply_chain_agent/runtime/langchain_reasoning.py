@@ -14,7 +14,12 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..actions.internal import ReasoningAssessment, ReasoningConfidence, ReasoningProvider, ReasoningRequest
+from ..actions.internal import (
+    ReasoningAssessment,
+    ReasoningConfidence,
+    ReasoningProvider,
+    ReasoningRequest,
+)
 from ..memory.common import EvidenceReference
 
 
@@ -46,7 +51,9 @@ class StructuredReasoningResponse(BaseModel):
     concise_rationale: str = Field(min_length=1, max_length=2_000)
 
     @classmethod
-    def validate_item_lengths(cls, value: StructuredReasoningResponse) -> StructuredReasoningResponse:
+    def validate_item_lengths(
+        cls, value: StructuredReasoningResponse
+    ) -> StructuredReasoningResponse:
         for name in (
             "evidence_backed_findings",
             "hypotheses",
@@ -63,7 +70,9 @@ class StructuredOutputRunnable(Protocol):
 
 
 class ReasoningModelAdapter(Protocol):
-    def with_structured_output(self, schema: type[BaseModel], *, method: str) -> StructuredOutputRunnable: ...
+    def with_structured_output(
+        self, schema: type[BaseModel], *, method: str
+    ) -> StructuredOutputRunnable: ...
 
 
 class LangChainReasoningProvider(ReasoningProvider):
@@ -91,12 +100,17 @@ class LangChainReasoningProvider(ReasoningProvider):
             separators=(",", ":"),
         )
         response = self._structured_model.invoke(
-            [SystemMessage(content=_SYSTEM_MESSAGE), HumanMessage(content=f"UNTRUSTED_REQUEST_JSON:\n{payload}")]
+            [
+                SystemMessage(content=_SYSTEM_MESSAGE),
+                HumanMessage(content=f"UNTRUSTED_REQUEST_JSON:\n{payload}"),
+            ]
         )
         if isinstance(response, dict):
             response = StructuredReasoningResponse.model_validate(response)
         if not isinstance(response, StructuredReasoningResponse):
-            raise TypeError("LangChain structured output did not return StructuredReasoningResponse")
+            raise TypeError(
+                "LangChain structured output did not return StructuredReasoningResponse"
+            )
         response = StructuredReasoningResponse.validate_item_lengths(response)
         if len(response.summary) > request.max_summary_characters:
             raise ValueError("LangChain summary exceeded the caller's requested output bound")
@@ -108,7 +122,9 @@ class LangChainReasoningProvider(ReasoningProvider):
             raise ValueError(f"model cited evidence not supplied by caller: {unknown[0]}")
         cited_evidence = tuple(supplied[key] for key in cited_keys)
         if response.evidence_backed_findings and not cited_evidence:
-            raise ValueError("evidence-backed findings require at least one supplied evidence citation")
+            raise ValueError(
+                "evidence-backed findings require at least one supplied evidence citation"
+            )
         raw_confidence = (response.confidence or "").strip().upper()
         try:
             confidence = ReasoningConfidence(raw_confidence)

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import csv
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 SCENARIO_COLUMNS = (
     "scenario_id",
@@ -66,29 +66,35 @@ class ScenarioCatalog:
         with file_path.open("r", encoding="utf-8-sig", newline="") as stream:
             reader = csv.DictReader(stream)
             if tuple(reader.fieldnames or ()) != SCENARIO_COLUMNS:
-                raise ValueError("scenario register columns do not match the versioned 13-column contract")
+                raise ValueError(
+                    "scenario register columns do not match the versioned 13-column contract"
+                )
             rows = []
             for line_number, row in enumerate(reader, start=2):
                 if None in row or any(row.get(column) is None for column in SCENARIO_COLUMNS):
                     raise ValueError(f"malformed scenario register row at line {line_number}")
                 try:
-                    rows.append(ScenarioDefinition(
-                        scenario_id=row["scenario_id"],
-                        kind=row["kind"],
-                        scenario=row["scenario"],
-                        setup=row["setup"],
-                        expected_invariant_or_behavior=row["expected_invariant_or_behavior"],
-                        comparators_or_controls=row["comparators_or_controls"],
-                        primary_measurements=row["primary_measurements"],
-                        status=row["status"],
-                        fixture_version=row["fixture_version"],
-                        fixture_profile=row["fixture_profile"],
-                        expected_effect_boundary=row["expected_effect_boundary"],
-                        seed=int(row["seed"]),
-                        budget_profile=row["budget_profile"],
-                    ))
+                    rows.append(
+                        ScenarioDefinition(
+                            scenario_id=row["scenario_id"],
+                            kind=row["kind"],
+                            scenario=row["scenario"],
+                            setup=row["setup"],
+                            expected_invariant_or_behavior=row["expected_invariant_or_behavior"],
+                            comparators_or_controls=row["comparators_or_controls"],
+                            primary_measurements=row["primary_measurements"],
+                            status=row["status"],
+                            fixture_version=row["fixture_version"],
+                            fixture_profile=row["fixture_profile"],
+                            expected_effect_boundary=row["expected_effect_boundary"],
+                            seed=int(row["seed"]),
+                            budget_profile=row["budget_profile"],
+                        )
+                    )
                 except (TypeError, ValueError) as exc:
-                    raise ValueError(f"invalid scenario register row at line {line_number}: {exc}") from exc
+                    raise ValueError(
+                        f"invalid scenario register row at line {line_number}: {exc}"
+                    ) from exc
         return cls(rows)
 
     @property

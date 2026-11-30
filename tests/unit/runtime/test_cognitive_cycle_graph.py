@@ -16,8 +16,8 @@ from supply_chain_agent.runtime.contracts import (
     CycleContext,
     EpisodeRecorded,
     EvaluationDisposition,
-    EvidenceAccepted,
     EvidenceAcceptance,
+    EvidenceAccepted,
     EvidenceDisposition,
     EvidenceRetrieved,
     ExecutionDisposition,
@@ -28,26 +28,25 @@ from supply_chain_agent.runtime.contracts import (
     ImpasseInvestigated,
     ImpasseOpened,
     ImpasseResolved,
-    InterpretationOutcome,
-    InterpretationResult,
     IntentionAction,
     IntentionGovernance,
+    InterpretationOutcome,
+    InterpretationResult,
     MetaControlAction,
     MetaControlDecision,
     ObservationDisposition,
-    PlanRevalidation,
     PlannerBudgetDownshift,
     PlanningPrepared,
+    PlanRevalidation,
     RevalidationDisposition,
     UncertaintyReference,
-    WorkingMemoryUpdateDisposition,
     WorkingMemoryUpdated,
+    WorkingMemoryUpdateDisposition,
     WorkspaceDisposition,
     WorkspacePrepared,
 )
 from supply_chain_agent.runtime.graph import build_cognitive_cycle_graph, resume_cycle
 from supply_chain_agent.runtime.state import initial_cycle_state
-
 
 OBJECTIVE_FINGERPRINT = "a" * 64
 
@@ -89,14 +88,18 @@ class FakeOperations:
     def interpret(self, context: CycleContext) -> InterpretationResult:
         self.interpretation_calls += 1
         if not self.clarifications and self.interpretation_calls == 1:
-            return InterpretationResult(
-                InterpretationOutcome.NEEDS_CLARIFICATION,
-                "clarify supply request",
-                "Destination is missing.",
-            ) if self._needs_clarification else InterpretationResult(
-                InterpretationOutcome.READY,
-                "reconcile disrupted order",
-                "Request is ready for deterministic analysis.",
+            return (
+                InterpretationResult(
+                    InterpretationOutcome.NEEDS_CLARIFICATION,
+                    "clarify supply request",
+                    "Destination is missing.",
+                )
+                if self._needs_clarification
+                else InterpretationResult(
+                    InterpretationOutcome.READY,
+                    "reconcile disrupted order",
+                    "Request is ready for deterministic analysis.",
+                )
             )
         return InterpretationResult(
             InterpretationOutcome.READY,
@@ -142,15 +145,21 @@ class FakeOperations:
             disposition,
             "evidence-set-1" if disposition == EvidenceDisposition.READY else "",
             0.2,
-            "Evidence retrieved." if disposition == EvidenceDisposition.READY else "Carrier evidence is missing.",
+            "Evidence retrieved."
+            if disposition == EvidenceDisposition.READY
+            else "Carrier evidence is missing.",
         )
 
     def accept_external_evidence(self, context: CycleContext) -> EvidenceAccepted:
         assert context.evidence_response_id == "evidence-response-1"
-        return EvidenceAccepted(self.evidence_acceptance, "evidence-set-2", "External evidence accepted.")
+        return EvidenceAccepted(
+            self.evidence_acceptance, "evidence-set-2", "External evidence accepted."
+        )
 
     def prepare_workspace(self, context: CycleContext) -> WorkspacePrepared:
-        return WorkspacePrepared(WorkspaceDisposition.ADMITTED, "workspace-1", "Workspace admitted.")
+        return WorkspacePrepared(
+            WorkspaceDisposition.ADMITTED, "workspace-1", "Workspace admitted."
+        )
 
     def propose_candidates(self, context: CycleContext) -> PlanningPrepared:
         self.proposal_calls += 1
@@ -177,7 +186,11 @@ class FakeOperations:
 
     def validate_impasse_return(self, context: CycleContext) -> ImpasseResolved:
         self.child_contexts.append(context)
-        findings = "validated-findings-1" if self.impasse_disposition == ImpasseDisposition.RESOLVED else ""
+        findings = (
+            "validated-findings-1"
+            if self.impasse_disposition == ImpasseDisposition.RESOLVED
+            else ""
+        )
         return ImpasseResolved(self.impasse_disposition, findings, "Parent version revalidated.")
 
     def govern_intention(self, context: CycleContext) -> IntentionGovernance:
@@ -191,7 +204,9 @@ class FakeOperations:
                 "method-plan-tot",
                 context.intention_objective_fingerprint,
             )
-        method_id = "planner-tot" if context.reconsideration_count > 0 else context.planning_method_id
+        method_id = (
+            "planner-tot" if context.reconsideration_count > 0 else context.planning_method_id
+        )
         plan_reference = (
             "method-plan-tot"
             if context.reconsideration_count > 0
@@ -209,7 +224,11 @@ class FakeOperations:
 
     def govern_meta_control(self, context: CycleContext) -> MetaControlDecision:
         action = self.meta_actions.pop(0) if len(self.meta_actions) > 1 else self.meta_actions[0]
-        downshift = PlannerBudgetDownshift("test-policy", 50) if action == MetaControlAction.REDUCE_COMPUTATION else None
+        downshift = (
+            PlannerBudgetDownshift("test-policy", 50)
+            if action == MetaControlAction.REDUCE_COMPUTATION
+            else None
+        )
         return MetaControlDecision(action, "Meta-control decision.", 0.2, downshift)
 
     def resolve_human_control(self, context: CycleContext) -> HumanControlResolution:
@@ -224,7 +243,9 @@ class FakeOperations:
         return AuthorizationPrepared(
             self.authorization,
             self.state_changing,
-            "approval-1" if self.authorization == AuthorizationDisposition.REQUIRES_APPROVAL else "",
+            "approval-1"
+            if self.authorization == AuthorizationDisposition.REQUIRES_APPROVAL
+            else "",
             "Authorization policy evaluated.",
         )
 
@@ -237,12 +258,16 @@ class FakeOperations:
             context.intention_id,
             context.intention_version,
             context.approver_id,
-            "approval-evidence-1" if self.approval_disposition == ApprovalDisposition.APPROVED else "",
+            "approval-evidence-1"
+            if self.approval_disposition == ApprovalDisposition.APPROVED
+            else "",
             "Approval record resolved.",
         )
 
     def revalidate_plan(self, context: CycleContext) -> PlanRevalidation:
-        return PlanRevalidation(self.revalidation, "Plan revalidated against current world and authority.")
+        return PlanRevalidation(
+            self.revalidation, "Plan revalidated against current world and authority."
+        )
 
     def execute_authorized_candidate(self, context: CycleContext):
         from supply_chain_agent.runtime.contracts import AuthorizedExecution
@@ -267,19 +292,29 @@ class FakeOperations:
     def update_working_memory_from_observation(
         self, context: CycleContext, observation: ExternalObservation
     ) -> WorkingMemoryUpdated:
-        disposition = self.memory_update_dispositions.pop(0) if len(self.memory_update_dispositions) > 1 else self.memory_update_dispositions[0]
+        disposition = (
+            self.memory_update_dispositions.pop(0)
+            if len(self.memory_update_dispositions) > 1
+            else self.memory_update_dispositions[0]
+        )
         return WorkingMemoryUpdated(
             disposition,
             "wm-1" if disposition == WorkingMemoryUpdateDisposition.UPDATED else "",
             2 if disposition == WorkingMemoryUpdateDisposition.UPDATED else 0,
-            "Observation projection applied." if disposition == WorkingMemoryUpdateDisposition.UPDATED else "Optimistic version conflict.",
+            "Observation projection applied."
+            if disposition == WorkingMemoryUpdateDisposition.UPDATED
+            else "Optimistic version conflict.",
         )
 
-    def update_working_memory_from_stored_observation(self, context: CycleContext) -> WorkingMemoryUpdated:
+    def update_working_memory_from_stored_observation(
+        self, context: CycleContext
+    ) -> WorkingMemoryUpdated:
         self.stored_observation_update_calls += 1
         return WorkingMemoryUpdated(
             self.retry_update_disposition,
-            "wm-1" if self.retry_update_disposition == WorkingMemoryUpdateDisposition.UPDATED else "",
+            "wm-1"
+            if self.retry_update_disposition == WorkingMemoryUpdateDisposition.UPDATED
+            else "",
             3 if self.retry_update_disposition == WorkingMemoryUpdateDisposition.UPDATED else 0,
             "Stored observation projection applied.",
         )
@@ -331,7 +366,9 @@ def test_read_only_cycle_runs_through_retrieval_planning_and_observation() -> No
     assert not operations.escalations
 
 
-def test_state_changing_candidate_pauses_before_execution_and_resumes_after_bound_approval() -> None:
+def test_state_changing_candidate_pauses_before_execution_and_resumes_after_bound_approval() -> (
+    None
+):
     operations = FakeOperations()
     operations.authorization = AuthorizationDisposition.REQUIRES_APPROVAL
     operations.state_changing = True
@@ -466,7 +503,10 @@ def test_approval_must_match_authenticated_approver_identity() -> None:
         resume_cycle(
             graph,
             thread_id,
-            {"response_reference": "approval-response-3", "authenticated_approver_id": "operator-7"},
+            {
+                "response_reference": "approval-response-3",
+                "authenticated_approver_id": "operator-7",
+            },
         )
 
     assert operations.execution_calls == 0
@@ -548,7 +588,6 @@ def test_resolved_b2_child_return_reloads_parent_context_before_planning_resumes
     assert operations.proposal_calls == 2
     assert operations.child_contexts
     assert all(not context.intention_objective_fingerprint for context in operations.child_contexts)
-
 
 
 def test_b4_method_change_discards_old_planner_session_and_preserves_objective() -> None:

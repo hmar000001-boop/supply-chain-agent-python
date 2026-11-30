@@ -18,7 +18,9 @@ def main(argv: list[str] | None = None) -> int:
         default=Path(__file__).with_name("data") / "m8-scenario-register.csv",
     )
     parser.add_argument("--output", type=Path, default=Path("build/m8-evaluation"))
-    parser.add_argument("--source-revision", default=os.environ.get("GITHUB_SHA", "UNPINNED_WORKTREE"))
+    parser.add_argument(
+        "--source-revision", default=os.environ.get("GITHUB_SHA", "UNPINNED_WORKTREE")
+    )
     args = parser.parse_args(argv)
     catalog = ScenarioCatalog.load(args.scenario_register)
     batch = run_planner_comparison(catalog, source_revision=args.source_revision)

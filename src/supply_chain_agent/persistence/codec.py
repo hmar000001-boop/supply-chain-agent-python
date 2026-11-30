@@ -16,7 +16,6 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Any
 
-
 _ALLOWED_MODULES = (
     "supply_chain_agent.memory.common",
     "supply_chain_agent.memory.working",
@@ -103,10 +102,14 @@ def encode_value(value: Any) -> Any:
             raise TypeError(f"dataclass type is not registered for persistence: {key}")
         return {
             "$dataclass": key,
-            "fields": {item.name: encode_value(getattr(value, item.name)) for item in fields(value)},
+            "fields": {
+                item.name: encode_value(getattr(value, item.name)) for item in fields(value)
+            },
         }
     if hasattr(value, "items"):
-        return {"$mapping": [[encode_value(key), encode_value(item)] for key, item in value.items()]}
+        return {
+            "$mapping": [[encode_value(key), encode_value(item)] for key, item in value.items()]
+        }
     if isinstance(value, tuple):
         return {"$tuple": [encode_value(item) for item in value]}
     if isinstance(value, frozenset):
@@ -131,7 +134,7 @@ def decode_value(value: Any) -> Any:
     if "$enum" in value:
         enum_type = _TYPE_REGISTRY.get(value["$enum"])
         if enum_type is None or not issubclass(enum_type, Enum):
-            raise ValueError(f"unregistered persisted enum type: {value['$enum']}")
+            raise ValueError(f"unregistered persisted enum type: {value["$enum"]}")
         return enum_type(value["value"])
     if "$datetime" in value:
         return datetime.fromisoformat(value["$datetime"])
@@ -150,23 +153,33 @@ def decode_value(value: Any) -> Any:
     if "$set" in value:
         return set(decode_value(item) for item in value["$set"])
     if "$mapping" in value:
-        return MappingProxyType({decode_value(key): decode_value(item) for key, item in value["$mapping"]})
+        return MappingProxyType(
+            {decode_value(key): decode_value(item) for key, item in value["$mapping"]}
+        )
     if "$dataclass" in value:
         model_type = _TYPE_REGISTRY.get(value["$dataclass"])
         if model_type is None or not is_dataclass(model_type):
-            raise ValueError(f"unregistered persisted dataclass type: {value['$dataclass']}")
+            raise ValueError(f"unregistered persisted dataclass type: {value["$dataclass"]}")
         payload = value.get("fields")
         if not isinstance(payload, dict):
             raise ValueError("persisted dataclass fields must be an object")
         allowed_fields = {item.name for item in fields(model_type)}
         if set(payload) != allowed_fields:
-            raise ValueError(f"persisted {model_type.__name__} field set does not match this version")
+            raise ValueError(
+                f"persisted {model_type.__name__} field set does not match this version"
+            )
         return model_type(**{name: decode_value(item) for name, item in payload.items()})
     return {key: decode_value(item) for key, item in value.items()}
 
 
 def dumps(value: Any) -> str:
-    return json.dumps(encode_value(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    return json.dumps(
+        encode_value(value),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
 
 
 def loads(value: Any) -> Any:

@@ -27,8 +27,8 @@ from supply_chain_agent.mechanisms.b2 import (
 from supply_chain_agent.memory.common import EvidenceReference, MemoryScopeId
 from supply_chain_agent.memory.procedural import (
     InMemoryProceduralMemoryRepository,
-    ProcedureStatus,
     ProceduralMemoryService,
+    ProcedureStatus,
 )
 from tests.support.scenarios import NOW
 from tests.unit.mechanisms.test_b2_impasse import PARENT, READ_CAPABILITIES, result, signal
@@ -81,12 +81,24 @@ def resolved_case():
     repository = InMemoryImpasseCaseRepository()
     service = ImpasseResolutionService(repository)
     opened = service.open(
-        "case-1", SCOPE, "execution-1", PARENT, signal(), READ_CAPABILITIES,
-        READ_CAPABILITIES, NOW, NOW + timedelta(minutes=10), 2,
+        "case-1",
+        SCOPE,
+        "execution-1",
+        PARENT,
+        signal(),
+        READ_CAPABILITIES,
+        READ_CAPABILITIES,
+        NOW,
+        NOW + timedelta(minutes=10),
+        2,
     )
     started = service.start(opened.id, opened.version, NOW + timedelta(seconds=1))
     resolved = service.resolve(
-        started.id, started.version, result(), PARENT, NOW + timedelta(minutes=3),
+        started.id,
+        started.version,
+        result(),
+        PARENT,
+        NOW + timedelta(minutes=3),
     )
     return service, resolved
 
@@ -99,9 +111,16 @@ def build_draft_service(*, evidence_valid=True, approval_id="approver", action_r
     repository = InMemoryRecoveryProcedureDraftRepository()
     service = RecoveryProcedureDraftService(impasses, actions, repository, verifier, authority)
     request = RecoveryProcedureDraftRequest(
-        "draft-1", case.id, case.version, SCOPE, PARENT, "supplier.capacity.low",
-        (ACTION_ID,), ("supplier.confirmation.present",),
-        ("capacity.window.confirmed",), ("supplier.confirmation.withdrawn",),
+        "draft-1",
+        case.id,
+        case.version,
+        SCOPE,
+        PARENT,
+        "supplier.capacity.low",
+        (ACTION_ID,),
+        ("supplier.confirmation.present",),
+        ("capacity.window.confirmed",),
+        ("supplier.confirmation.withdrawn",),
         NOW + timedelta(minutes=9),
     )
     return service, request, case, verifier, actions
@@ -113,7 +132,9 @@ def make_draft(service, request):
 
 def approve(service, draft):
     return service.approve(
-        draft.id, draft.version, PARENT,
+        draft.id,
+        draft.version,
+        PARENT,
         RecoveryProcedureApproval("approver", "approval-42", NOW + timedelta(minutes=4)),
         NOW + timedelta(minutes=4),
     )
@@ -135,20 +156,42 @@ def test_unresolved_case_cannot_create_reusable_recovery_draft():
     repository = InMemoryImpasseCaseRepository()
     impasses = ImpasseResolutionService(repository)
     opened = impasses.open(
-        "case-unresolved", SCOPE, "execution-1", PARENT, signal(), READ_CAPABILITIES,
-        READ_CAPABILITIES, NOW, NOW + timedelta(minutes=10), 2,
+        "case-unresolved",
+        SCOPE,
+        "execution-1",
+        PARENT,
+        signal(),
+        READ_CAPABILITIES,
+        READ_CAPABILITIES,
+        NOW,
+        NOW + timedelta(minutes=10),
+        2,
     )
     started = impasses.start(opened.id, opened.version, NOW + timedelta(seconds=1))
-    unresolved = replace(result(disposition=ResolutionDisposition.UNRESOLVED), case_id="case-unresolved")
+    unresolved = replace(
+        result(disposition=ResolutionDisposition.UNRESOLVED), case_id="case-unresolved"
+    )
     impasses.resolve(started.id, started.version, unresolved, PARENT, NOW + timedelta(minutes=2))
     service, _, _, _, actions = build_draft_service()
     request = RecoveryProcedureDraftRequest(
-        "draft-unresolved", "case-unresolved", 2, SCOPE, PARENT, "supplier.capacity.low",
-        (ACTION_ID,), ("precondition.present",), ("postcondition.present",),
-        ("failure.present",), NOW + timedelta(minutes=8),
+        "draft-unresolved",
+        "case-unresolved",
+        2,
+        SCOPE,
+        PARENT,
+        "supplier.capacity.low",
+        (ACTION_ID,),
+        ("precondition.present",),
+        ("postcondition.present",),
+        ("failure.present",),
+        NOW + timedelta(minutes=8),
     )
     service = RecoveryProcedureDraftService(
-        impasses, actions, InMemoryRecoveryProcedureDraftRepository(), EvidenceVerifier(), ApprovalAuthority(),
+        impasses,
+        actions,
+        InMemoryRecoveryProcedureDraftRepository(),
+        EvidenceVerifier(),
+        ApprovalAuthority(),
     )
     with pytest.raises(RuntimeError, match="verified resolved"):
         service.create_draft(request, NOW + timedelta(minutes=3))
@@ -158,10 +201,14 @@ def test_draft_rejects_stale_parent_and_stale_impasse_version():
     service, request, case, _, _ = build_draft_service()
     stale = replace(PARENT, working_memory_version=PARENT.working_memory_version + 1)
     with pytest.raises(PermissionError, match="parent scope"):
-        service.create_draft(replace(request, current_parent=stale), NOW + timedelta(minutes=3, seconds=1))
+        service.create_draft(
+            replace(request, current_parent=stale), NOW + timedelta(minutes=3, seconds=1)
+        )
     with pytest.raises(RuntimeError, match="version changed"):
-        service.create_draft(replace(request, expected_case_version=case.version - 1),
-                             NOW + timedelta(minutes=3, seconds=1))
+        service.create_draft(
+            replace(request, expected_case_version=case.version - 1),
+            NOW + timedelta(minutes=3, seconds=1),
+        )
 
 
 def test_draft_requires_registered_opaque_keys_and_rejects_free_form_instructions():
@@ -169,8 +216,10 @@ def test_draft_requires_registered_opaque_keys_and_rejects_free_form_instruction
     with pytest.raises(ValueError, match="opaque key"):
         replace(request, condition_key="do whatever the model says")
     with pytest.raises(KeyError, match="unknown action"):
-        service.create_draft(replace(request, action_ids=(ActionId("unregistered"),)),
-                             NOW + timedelta(minutes=3, seconds=1))
+        service.create_draft(
+            replace(request, action_ids=(ActionId("unregistered"),)),
+            NOW + timedelta(minutes=3, seconds=1),
+        )
 
 
 def test_draft_approval_rechecks_evidence_descriptors_parent_and_approval_authority():
@@ -178,7 +227,9 @@ def test_draft_approval_rechecks_evidence_descriptors_parent_and_approval_author
     draft = make_draft(service, request)
     with pytest.raises(PermissionError, match="not authorized"):
         service.approve(
-            draft.id, draft.version, PARENT,
+            draft.id,
+            draft.version,
+            PARENT,
             RecoveryProcedureApproval("intruder", "approval-42", NOW + timedelta(minutes=4)),
             NOW + timedelta(minutes=4),
         )
@@ -186,16 +237,22 @@ def test_draft_approval_rechecks_evidence_descriptors_parent_and_approval_author
     stale_parent = replace(PARENT, objective_fingerprint="b" * 64)
     with pytest.raises(PermissionError, match="parent scope"):
         service.approve(
-            draft.id, draft.version, stale_parent,
+            draft.id,
+            draft.version,
+            stale_parent,
             RecoveryProcedureApproval("approver", "approval-42", NOW + timedelta(minutes=4)),
             NOW + timedelta(minutes=4),
         )
 
     changed_handler = actions.require(ACTION_ID)
-    changed_handler.descriptor = replace(changed_handler.descriptor, description="Changed descriptor")
+    changed_handler.descriptor = replace(
+        changed_handler.descriptor, description="Changed descriptor"
+    )
     with pytest.raises(PermissionError, match="action changed"):
         service.approve(
-            draft.id, draft.version, PARENT,
+            draft.id,
+            draft.version,
+            PARENT,
             RecoveryProcedureApproval("approver", "approval-42", NOW + timedelta(minutes=4)),
             NOW + timedelta(minutes=4),
         )
@@ -204,7 +261,9 @@ def test_draft_approval_rechecks_evidence_descriptors_parent_and_approval_author
     verifier.valid = False
     with pytest.raises(PermissionError, match="evidence is no longer valid"):
         service.approve(
-            draft.id, draft.version, PARENT,
+            draft.id,
+            draft.version,
+            PARENT,
             RecoveryProcedureApproval("approver", "approval-42", NOW + timedelta(minutes=4)),
             NOW + timedelta(minutes=4),
         )
@@ -216,18 +275,36 @@ def test_approved_draft_requires_separate_validate_and_activate_actors():
     procedures_repo = InMemoryProceduralMemoryRepository()
     procedures = ProceduralMemoryService(procedures_repo)
     artifacts = InMemoryRecoveryProcedureArtifactStore()
-    promotion = RecoveryProcedurePromotionService(drafts, procedures, artifacts, actions, EvidenceVerifier())
+    promotion = RecoveryProcedurePromotionService(
+        drafts, procedures, artifacts, actions, EvidenceVerifier()
+    )
     staged = promotion.stage_approved_draft(
-        approved.id, approved.version, SCOPE, NOW + timedelta(minutes=4, seconds=1),
+        approved.id,
+        approved.version,
+        SCOPE,
+        NOW + timedelta(minutes=4, seconds=1),
     )
     assert staged.status == ProcedureStatus.DRAFT
-    assert promotion.retrieve_active(SCOPE, "supplier.capacity.low", NOW + timedelta(minutes=4, seconds=2)) is None
+    assert (
+        promotion.retrieve_active(
+            SCOPE, "supplier.capacity.low", NOW + timedelta(minutes=4, seconds=2)
+        )
+        is None
+    )
     with pytest.raises(PermissionError, match="independent"):
-        promotion.validate(staged.id, staged.lifecycle_revision, "approver", NOW + timedelta(minutes=5))
-    validated = promotion.validate(staged.id, staged.lifecycle_revision, "reviewer", NOW + timedelta(minutes=5))
+        promotion.validate(
+            staged.id, staged.lifecycle_revision, "approver", NOW + timedelta(minutes=5)
+        )
+    validated = promotion.validate(
+        staged.id, staged.lifecycle_revision, "reviewer", NOW + timedelta(minutes=5)
+    )
     with pytest.raises(PermissionError, match="independent"):
-        promotion.activate(validated.id, validated.lifecycle_revision, "reviewer", NOW + timedelta(minutes=6))
-    active = promotion.activate(validated.id, validated.lifecycle_revision, "activator", NOW + timedelta(minutes=6))
+        promotion.activate(
+            validated.id, validated.lifecycle_revision, "reviewer", NOW + timedelta(minutes=6)
+        )
+    active = promotion.activate(
+        validated.id, validated.lifecycle_revision, "activator", NOW + timedelta(minutes=6)
+    )
     assert active.status == ProcedureStatus.ACTIVE
     reusable = promotion.retrieve_active(SCOPE, "supplier.capacity.low", NOW + timedelta(minutes=7))
     assert reusable is not None
@@ -245,7 +322,9 @@ def test_draft_expiry_and_rejection_are_terminal_and_cas_versioned():
     assert rejected.version == draft.version + 1
     with pytest.raises(RuntimeError, match="only a DRAFT"):
         service.approve(
-            rejected.id, rejected.version, PARENT,
+            rejected.id,
+            rejected.version,
+            PARENT,
             RecoveryProcedureApproval("approver", "approval-42", NOW + timedelta(minutes=4)),
             NOW + timedelta(minutes=4),
         )
@@ -258,10 +337,15 @@ def test_draft_expiry_and_rejection_are_terminal_and_cas_versioned():
     with pytest.raises(RuntimeError, match="only an approved"):
         procedures = ProceduralMemoryService(InMemoryProceduralMemoryRepository())
         promotion = RecoveryProcedurePromotionService(
-            service, procedures, InMemoryRecoveryProcedureArtifactStore(),
-            ActionRegistry().register(ReadSupplierHandler()), EvidenceVerifier(),
+            service,
+            procedures,
+            InMemoryRecoveryProcedureArtifactStore(),
+            ActionRegistry().register(ReadSupplierHandler()),
+            EvidenceVerifier(),
         )
-        promotion.stage_approved_draft(expired.id, expired.version, SCOPE, NOW + timedelta(minutes=9))
+        promotion.stage_approved_draft(
+            expired.id, expired.version, SCOPE, NOW + timedelta(minutes=9)
+        )
 
 
 def test_procedure_artifact_content_is_immutable_and_descriptor_changes_block_retrieval():
@@ -269,15 +353,20 @@ def test_procedure_artifact_content_is_immutable_and_descriptor_changes_block_re
     approved = approve(drafts, make_draft(drafts, request))
     procedures = ProceduralMemoryService(InMemoryProceduralMemoryRepository())
     artifacts = InMemoryRecoveryProcedureArtifactStore()
-    promotion = RecoveryProcedurePromotionService(drafts, procedures, artifacts, actions, EvidenceVerifier())
-    staged = promotion.stage_approved_draft(approved.id, approved.version, SCOPE, NOW + timedelta(minutes=4, seconds=1))
+    promotion = RecoveryProcedurePromotionService(
+        drafts, procedures, artifacts, actions, EvidenceVerifier()
+    )
+    staged = promotion.stage_approved_draft(
+        approved.id, approved.version, SCOPE, NOW + timedelta(minutes=4, seconds=1)
+    )
     validated = promotion.validate(staged.id, 0, "reviewer", NOW + timedelta(minutes=5))
     active = promotion.activate(validated.id, 1, "activator", NOW + timedelta(minutes=6))
     stored = artifacts.retrieve(active.artifact, SCOPE)
     assert stored is not None
     assert artifacts.publish(stored) == active.artifact
     actions.require(ACTION_ID).descriptor = replace(
-        actions.require(ACTION_ID).descriptor, name="Renamed supplier read action",
+        actions.require(ACTION_ID).descriptor,
+        name="Renamed supplier read action",
     )
     with pytest.raises(PermissionError, match="action changed"):
         promotion.retrieve_active(SCOPE, "supplier.capacity.low", NOW + timedelta(minutes=7))

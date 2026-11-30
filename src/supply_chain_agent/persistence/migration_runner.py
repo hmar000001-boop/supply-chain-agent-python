@@ -10,7 +10,6 @@ from typing import Any
 
 from .errors import MigrationChecksumError, MigrationError, UnsupportedSchemaVersion
 
-
 _LOCK_NAMESPACE = 0x534341
 _LOCK_KEY = 5
 _MIGRATION_DIR = Path(__file__).with_name("migrations")
@@ -34,7 +33,11 @@ MIGRATIONS = (
     Migration(1, "coala_memory_repositories", "V001__coala_memory_repositories.sql"),
     Migration(2, "planner_and_action_ledgers", "V002__planner_and_action_ledgers.sql"),
     Migration(3, "mechanism_state_and_evidence", "V003__mechanism_state_and_evidence.sql"),
-    Migration(4, "b6_budget_leases_and_runtime_observations", "V004__b6_budget_leases_and_runtime_observations.sql"),
+    Migration(
+        4,
+        "b6_budget_leases_and_runtime_observations",
+        "V004__b6_budget_leases_and_runtime_observations.sql",
+    ),
     Migration(5, "b2_impasse_case_recovery", "V005__b2_impasse_case_recovery.sql"),
 )
 
@@ -148,7 +151,9 @@ class PostgresMigrationRunner:
         with self._pool.connection() as connection, connection.cursor() as cursor:
             cursor.execute("SELECT to_regclass('public.agent_schema_history')")
             if cursor.fetchone()[0] is None:
-                raise MigrationError("agent_schema_history is missing; apply migrations before opening repositories")
+                raise MigrationError(
+                    "agent_schema_history is missing; apply migrations before opening repositories"
+                )
             cursor.execute(
                 "SELECT version,checksum_sha256 FROM agent_schema_history ORDER BY version"
             )
@@ -188,16 +193,20 @@ class PostgresMigrationRunner:
                             execution_ms bigint NOT NULL CHECK (execution_ms >= 0)
                         )"""
                     )
-                    cursor.execute("SELECT version, checksum_sha256 FROM agent_schema_history ORDER BY version")
+                    cursor.execute(
+                        "SELECT version, checksum_sha256 FROM agent_schema_history ORDER BY version"
+                    )
                     history = {int(row[0]): str(row[1]).strip() for row in cursor.fetchall()}
                 if history:
                     versions = sorted(history)
                     if versions != list(range(1, versions[-1] + 1)):
-                        raise MigrationError("schema history contains a missing or non-contiguous migration version")
+                        raise MigrationError(
+                            "schema history contains a missing or non-contiguous migration version"
+                        )
                     if versions[-1] > self.latest_supported_version():
                         raise UnsupportedSchemaVersion(
-                            f"database schema version {versions[-1]} is newer than supported version "
-                            f"{self.latest_supported_version()}"
+                            f"database schema version {versions[-1]} is newer than "
+                            f"supported version {self.latest_supported_version()}"
                         )
                 for migration in MIGRATIONS:
                     script = (_MIGRATION_DIR / migration.filename).read_text(encoding="utf-8")
@@ -214,27 +223,36 @@ class PostgresMigrationRunner:
                         raise MigrationError("pending migration sequence is not contiguous")
                     started = monotonic()
                     try:
-                        with connection.transaction():
-                            with connection.cursor() as cursor:
-                                for command in split_sql_statements(script):
-                                    cursor.execute(command)
-                                elapsed_ms = max(0, int((monotonic() - started) * 1000))
-                                cursor.execute(
-                                    """INSERT INTO agent_schema_history
-                                       (version, description, script, checksum_sha256, installed_at, execution_ms)
-                                       VALUES (%s, %s, %s, %s, clock_timestamp(), %s)""",
-                                    (migration.version, migration.description, migration.filename,
-                                     checksum, elapsed_ms),
-                                )
+                        with connection.transaction(), connection.cursor() as cursor:
+                            for command in split_sql_statements(script):
+                                cursor.execute(command)
+                            elapsed_ms = max(0, int((monotonic() - started) * 1000))
+                            cursor.execute(
+                                """INSERT INTO agent_schema_history
+                                   (version, description, script, checksum_sha256,
+                                    installed_at, execution_ms)
+                                   VALUES (%s, %s, %s, %s, clock_timestamp(), %s)""",
+                                (
+                                    migration.version,
+                                    migration.description,
+                                    migration.filename,
+                                    checksum,
+                                    elapsed_ms,
+                                ),
+                            )
                     except Exception as exc:
-                        raise MigrationError(f"migration {migration.version} failed: {migration.filename}") from exc
+                        raise MigrationError(
+                            f"migration {migration.version} failed: {migration.filename}"
+                        ) from exc
                     history[migration.version] = checksum
                     applied += 1
             finally:
                 if locked:
                     try:
                         with connection.cursor() as cursor:
-                            cursor.execute("SELECT pg_advisory_unlock(%s, %s)", (_LOCK_NAMESPACE, _LOCK_KEY))
+                            cursor.execute(
+                                "SELECT pg_advisory_unlock(%s, %s)", (_LOCK_NAMESPACE, _LOCK_KEY)
+                            )
                     finally:
                         connection.autocommit = original_autocommit
                 else:

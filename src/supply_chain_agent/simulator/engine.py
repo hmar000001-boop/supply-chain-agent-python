@@ -26,8 +26,8 @@ from .commands import (
     RecordDisruption,
     ReduceSupplierCapacity,
     ReleaseReservation,
-    ReserveInventory,
     RerouteShipment,
+    ReserveInventory,
     SimulationCommand,
 )
 from .effects import SimulationEffect, SimulationEffectType
@@ -94,9 +94,7 @@ class SupplyChainSimulator:
                 DomainViolationCode.INVALID_TRANSITION,
                 "ReduceSupplierCapacity requires a strictly lower capacity",
             )
-        changed_supplier = supplier.with_capability(
-            capability.with_capacity(command.new_capacity)
-        )
+        changed_supplier = supplier.with_capability(capability.with_capacity(command.new_capacity))
         committed = current.open_supplier_commitment(command.supplier_id, command.product_id)
         effects.append(
             _effect(
@@ -239,10 +237,7 @@ class SupplyChainSimulator:
         )
         at_risk = {str(lot.id)}
         for reservation in current.reservations.values():
-            if (
-                reservation.lot_id == lot.id
-                and reservation.status == ReservationStatus.ACTIVE
-            ):
+            if reservation.lot_id == lot.id and reservation.status == ReservationStatus.ACTIVE:
                 at_risk.add(str(reservation.id))
         if len(at_risk) > 1:
             effects.append(
@@ -401,8 +396,7 @@ class SupplyChainSimulator:
         already_reserved = current.reserved_fulfillment_quantity(order.id, line.id)
         already_in_flight = current.committed_shipment_fulfillment_quantity(order.id, line.id)
         outstanding = (
-            line.requested_quantity
-            .minus(line.fulfilled_quantity)
+            line.requested_quantity.minus(line.fulfilled_quantity)
             .minus(already_reserved)
             .minus(already_in_flight)
         )
@@ -434,8 +428,7 @@ class SupplyChainSimulator:
             if rule is None:
                 raise DomainViolation(
                     DomainViolationCode.UNQUALIFIED_SUBSTITUTE,
-                    "No approved substitution from "
-                    f"{line.product_id} to {lot.product_id}",
+                    f"No approved substitution from {line.product_id} to {lot.product_id}",
                 )
             substitution_id = rule.id
             physical_quantity = command.fulfillment_quantity.multiplied_by(
