@@ -1,0 +1,246 @@
+name: Python CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Python 3.13 / LangGraph / LangChain / PostgreSQL
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16.4
+        env:
+          POSTGRES_DB: supply_chain_python
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d supply_chain_python"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_DSN: postgresql://postgres:postgres@localhost:5432/supply_chain_python
+      LANGGRAPH_STRICT_MSGPACK: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            uv.lock
+
+      - name: Verify committed dependency lock or bootstrap it once
+        id: dependency_lock
+        shell: bash
+        run: |
+          if [[ -f uv.lock ]]; then
+            echo "mode=committed" >> "$GITHUB_OUTPUT"
+            uv lock --check
+          else
+            echo "::warning::uv.lock is not committed yet. Generating a temporary lock for this bootstrap run. Download the uv-lock-bootstrap artifact and commit uv.lock; subsequent runs will enforce uv lock --check."
+            echo "mode=bootstrap" >> "$GITHUB_OUTPUT"
+            uv lock
+          fi
+
+      - name: Install project and development dependencies
+        run: uv sync --all-groups --locked
+
+      - name: Apply Ruff formatting and safe lint fixes
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          uv run ruff format .
+          uv run ruff check . --fix
+
+      - name: Compile Python sources
+        run: uv run python -m compileall -q src tests
+
+      - name: Run Ruff formatting and lint checks
+        id: ruff
+        shell: bash
+        run: |
+          set +e
+          uv run ruff format --check . > ruff-format-check.txt 2>&1
+          format_status=$?
+          # Capture the exact formatter diff as an artifact so a failed format check
+          # can be repaired from CI output without a local Python/Ruff installation.
+          uv run ruff format --diff . > ruff-format-diff.patch 2>&1 || true
+          uv run ruff check . --output-format=json > ruff-check.json 2> ruff-check-stderr.txt
+          lint_status=$?
+          set -e
+
+          echo "format_status=${format_status}" >> "$GITHUB_OUTPUT"
+          echo "lint_status=${lint_status}" >> "$GITHUB_OUTPUT"
+          export RUFF_FORMAT_STATUS="$format_status"
+          export RUFF_LINT_STATUS="$lint_status"
+
+          python - <<'PYREPORT'
+          import json
+          import os
+          from collections import Counter
+          from pathlib import Path
+
+          format_status = os.environ.get("RUFF_FORMAT_STATUS", "unknown")
+          lint_status = os.environ.get("RUFF_LINT_STATUS", "unknown")
+          format_output = Path("ruff-format-check.txt").read_text(encoding="utf-8")
+          format_diff = Path("ruff-format-diff.patch").read_text(encoding="utf-8")
+          stderr_output = Path("ruff-check-stderr.txt").read_text(encoding="utf-8")
+          try:
+              diagnostics = json.loads(Path("ruff-check.json").read_text(encoding="utf-8"))
+              if not isinstance(diagnostics, list):
+                  raise ValueError("Ruff JSON output was not a list")
+          except Exception as exc:  # keep the diagnostic step itself resilient
+              diagnostics = []
+              stderr_output += f"\nCould not parse Ruff JSON output: {exc}\n"
+
+          counts = Counter(item.get("code", "UNKNOWN") for item in diagnostics)
+          lines = [
+              "## Ruff validation",
+              f"- Format check exit status: **{format_status}**",
+              f"- Lint check exit status: **{lint_status}**",
+              f"- Remaining lint findings: **{len(diagnostics)}**",
+              "",
+              "### Findings by rule",
+          ]
+          if counts:
+              lines.extend(f"- `{rule}`: {count}" for rule, count in sorted(counts.items()))
+          else:
+              lines.append("- None")
+          if format_output.strip():
+              lines.extend(["", "### Formatter output", "```text", format_output.rstrip(), "```"])
+          if format_diff.strip():
+              preview = "\n".join(format_diff.splitlines()[:180])
+              lines.extend(
+                  [
+                      "",
+                      "### Formatter diff preview (first 180 lines; full diff in artifact)",
+                      "```diff",
+                      preview,
+                      "```",
+                  ]
+              )
+          if diagnostics:
+              lines.extend(["", "### Lint diagnostics"])
+              for item in diagnostics:
+                  location = item.get("location") or {}
+                  path = item.get("filename", "<unknown>")
+                  try:
+                      path = str(Path(path).resolve().relative_to(Path.cwd().resolve()))
+                  except (ValueError, OSError):
+                      pass
+                  lines.append(
+                      f"- `{path}:{location.get('row', '?')}:{location.get('column', '?')}` "
+                      f"`{item.get('code', 'UNKNOWN')}` — {item.get('message', '')}"
+                  )
+          if stderr_output.strip():
+              lines.extend(["", "### Ruff execution diagnostics", "```text", stderr_output.rstrip(), "```"])
+
+          report = "\n".join(lines) + "\n"
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+              summary.write(report)
+          # Also print the report in this step's log for mobile-only workflows.
+          print(report)
+          PYREPORT
+
+      - name: Run non-PostgreSQL unit and framework tests
+        run: uv run pytest -m "not integration"
+
+      - name: Run full-graph REQ-09 deterministic walkthrough
+        run: >-
+          uv run python -m supply_chain_agent.application.req09_demo
+          --output build/req09-full-graph.json
+          --source-revision "${GITHUB_SHA}"
+
+      - name: Run M8 planner-only scenario evaluation
+        run: >-
+          uv run python -m supply_chain_agent.evaluation.cli
+          --output build/m8-evaluation
+          --source-revision "${GITHUB_SHA}"
+
+      - name: Run PostgreSQL checkpointer and persistence integration tests
+        run: uv run pytest -m integration
+
+      - name: Upload M6 application and evaluation evidence
+        if: always() && (hashFiles('build/m8-evaluation/manifest.json') != '' || hashFiles('build/req09-full-graph.json') != '')
+        uses: actions/upload-artifact@v4
+        with:
+          name: m6-application-evaluation-${{ github.run_number }}
+          path: |
+            build/req09-full-graph.json
+            build/m8-evaluation/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload bootstrapped dependency lock
+        if: always() && steps.dependency_lock.outputs.mode == 'bootstrap' && hashFiles('uv.lock') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: uv-lock-bootstrap-${{ github.run_number }}
+          path: uv.lock
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Ruff diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ruff-validation-${{ github.run_number }}
+          path: |
+            ruff-format-check.txt
+            ruff-format-diff.patch
+            ruff-check.json
+            ruff-check-stderr.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Enforce Ruff checks
+        if: always()
+        shell: bash
+        run: |
+          if [[ "${{ steps.ruff.outputs.format_status }}" != "0" ]]; then
+            echo "::error::Ruff formatting check failed."
+            exit 1
+          fi
+          if [[ "${{ steps.ruff.outputs.lint_status }}" != "0" ]]; then
+            echo "::error::Ruff lint check failed."
+            exit 1
+          fi
+
+      - name: Commit Ruff fixes to the pushed branch
+        if: >-
+          success() &&
+          github.event_name != 'pull_request' &&
+          startsWith(github.ref, 'refs/heads/')
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u -- src tests
+          if git diff --cached --quiet; then
+            echo "No Ruff-generated source changes needed committing."
+            exit 0
+          fi
+          git commit -m "chore: apply Ruff formatting and safe lint fixes"
+          git push origin "HEAD:${GITHUB_REF}"
+          {
+            echo "## Ruff fixes committed"
+            echo "- Commit: \`$(git rev-parse --short HEAD)\`"
+            echo "- The committed source/test tree is the same tree that passed Ruff and the CI test steps above."
+          } >> "$GITHUB_STEP_SUMMARY"
