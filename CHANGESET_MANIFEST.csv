@@ -1,0 +1,2 @@
+Status,Repository Path,Description
+Modified,.github/workflows/ci.yml,Replace diagnostic-only Ruff collection with formatting and safe-fix proposal generation; run compilation and the existing test/evaluation gates after cleanup; capture pre/post findings; export source/test patch; upload one review artifact

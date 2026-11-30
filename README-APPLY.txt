@@ -1,31 +1,41 @@
-Ruff diagnostics — change-only patch
-====================================
+Ruff automatic-cleanup proposal — change-only workflow update
+============================================================
 
-This ZIP contains only the changed GitHub Actions workflow file and this
-application note. It does NOT contain the Python repository.
+This ZIP contains only:
+- .github/workflows/ci.yml (the workflow update)
+- ci-workflow.patch (the exact workflow diff)
+- this application note
+
+It does NOT contain the Python repository or application source files.
 
 Apply
 -----
-1. Unzip this archive into the ROOT of the existing supply-chain-agent-python
-   repository, preserving directory paths and allowing ci.yml to be replaced.
-2. Review the workflow diff before committing.
-3. Commit and push the workflow change.
-4. Open the resulting GitHub Actions run and download the artifact named
-   ruff-diagnostics-<run number>.
-5. Upload that artifact ZIP here for findings review.
+1. Extract this ZIP into the ROOT of the existing supply-chain-agent-python
+   repository, preserving paths and replacing .github/workflows/ci.yml.
+2. Review ci-workflow.patch.
+3. Commit and push the workflow update.
+4. Open the resulting GitHub Actions run.
+5. Wait for the normal compile, unit/framework, REQ-09, M8 evaluation and
+   PostgreSQL integration steps to finish. The workflow runs Ruff formatting
+   and safe fixes before those validation steps.
+6. Download the artifact named ruff-autofix-proposal-<run number> and upload
+   that ZIP here.
 
-What the workflow collects
---------------------------
-- Ruff version and command exit codes.
-- Lint counts grouped by rule.
-- Complete JSON lint findings (file, location, rule and message).
-- Ruff formatter check output and proposed formatting diff.
-- A compact summary.md grouped by rule and affected file.
+What this run does
+------------------
+- Captures pre-cleanup Ruff findings.
+- Runs `uv run ruff format .`.
+- Runs `uv run ruff check . --fix` using Ruff's default safe fixes only.
+- It does NOT use `--unsafe-fixes`.
+- Captures post-cleanup findings and formatter verification.
+- Exports only the changed tracked files under src/ and tests/ as
+  ruff-autofix.patch, plus the list/statistics of changed paths.
+- Runs the existing application validation steps against the formatted and
+  safely autofixed working tree.
 
-The diagnostic step is NON-GATING: it does not fail CI because Ruff finds
-violations. It does not modify Python source. No unsafe fixes are applied.
-The existing tests, REQ-09 walkthrough, M8 evaluation and PostgreSQL
-integration test steps are unchanged.
-
-After the findings have been reviewed and fixed in a separate change-only
-package, strict Ruff lint and formatting checks should be restored in CI.
+Important
+---------
+The GitHub runner does not commit or push any Python source changes. The patch
+is a review proposal. Upload the artifact so the patch and residual findings
+can be inspected before applying any source changes to the repository.
+Remaining lint violations are reported but are not strict-gated yet.
