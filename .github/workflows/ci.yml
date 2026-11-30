@@ -98,6 +98,13 @@ jobs:
           safe_fix_exit=$?
           echo "$safe_fix_exit" > build/ruff-cleanup/safe-fix-exit-code.txt
 
+          # Safe lint fixes (especially import sorting) can change layout after the
+          # first formatting pass. Reapply the formatter before measuring final state.
+          uv run ruff format . \
+            > build/ruff-cleanup/format-reapplied.txt 2>&1
+          format_reapply_exit=$?
+          echo "$format_reapply_exit" > build/ruff-cleanup/format-reapply-exit-code.txt
+
           # Record remaining lint findings after formatting and safe fixes.
           uv run ruff check . --output-format=json \
             > build/ruff-cleanup/lint-after.json \
@@ -145,7 +152,7 @@ jobs:
           after, after_error = read_findings("lint-after.json")
           lines = ["# Ruff automatic-cleanup proposal", ""]
           lines.extend([
-              "The workflow ran `ruff format .` and `ruff check . --fix` using Ruff's default safe fixes.",
+              "The workflow ran `ruff format .`, `ruff check . --fix` using Ruff's default safe fixes, then reapplied `ruff format .` before final diagnostics.",
               "No `--unsafe-fixes` option was used. Source changes are exported in `ruff-autofix.patch`.",
               "",
           ])
@@ -167,7 +174,8 @@ jobs:
               "## Review files", "",
               "- `ruff-autofix.patch`: exact source/test changes for review and application.",
               "- `modified-files.txt`: source/test paths changed by Ruff.",
-              "- `format-applied.txt`: formatter actions.",
+              "- `format-applied.txt` and `format-reapplied.txt`: first and final formatter actions.",
+              "- `format-reapply-exit-code.txt`: status of the final formatter pass.",
               "- `safe-fixes.txt`: safe lint-fix actions and remaining-count message.",
               "- `lint-after.json`: complete remaining findings.",
               "- `statistics-after.txt`: remaining findings grouped by rule.",
@@ -181,7 +189,7 @@ jobs:
 
           # A formatter failure, an internal Ruff failure, or whitespace errors
           # should fail the workflow. Remaining lint violations are reported, not gated yet.
-          if [[ "$format_apply_exit" -ne 0 || "$format_check_exit" -ne 0 || "$diff_check_exit" -ne 0 || "$safe_fix_exit" -gt 1 ]]; then
+          if [[ "$format_apply_exit" -ne 0 || "$format_reapply_exit" -ne 0 || "$format_check_exit" -ne 0 || "$diff_check_exit" -ne 0 || "$safe_fix_exit" -gt 1 ]]; then
             echo "Ruff cleanup preparation failed; see the uploaded diagnostic artifact."
             exit 1
           fi
