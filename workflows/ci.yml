@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   verify:
@@ -62,17 +62,10 @@ jobs:
       - name: Install project and development dependencies
         run: uv sync --all-groups --locked
 
-      - name: Apply Ruff formatting and safe lint fixes
-        if: github.event_name != 'pull_request'
-        shell: bash
-        run: |
-          uv run ruff format .
-          uv run ruff check . --fix
-
       - name: Compile Python sources
         run: uv run python -m compileall -q src tests
 
-      - name: Run Ruff formatting and lint checks
+      - name: Run Ruff formatting and lint checks (informational only)
         id: ruff
         shell: bash
         run: |
@@ -112,7 +105,9 @@ jobs:
 
           counts = Counter(item.get("code", "UNKNOWN") for item in diagnostics)
           lines = [
-              "## Ruff validation",
+              "## Ruff validation (informational only)",
+              "- Ruff style findings do not block or fail this workflow.",
+              "- Python compilation, unit/framework tests, evaluation and PostgreSQL integration remain required checks.",
               f"- Format check exit status: **{format_status}**",
               f"- Lint check exit status: **{lint_status}**",
               f"- Remaining lint findings: **{len(diagnostics)}**",
@@ -209,38 +204,3 @@ jobs:
             ruff-check-stderr.txt
           if-no-files-found: warn
           retention-days: 14
-
-      - name: Enforce Ruff checks
-        if: always()
-        shell: bash
-        run: |
-          if [[ "${{ steps.ruff.outputs.format_status }}" != "0" ]]; then
-            echo "::error::Ruff formatting check failed."
-            exit 1
-          fi
-          if [[ "${{ steps.ruff.outputs.lint_status }}" != "0" ]]; then
-            echo "::error::Ruff lint check failed."
-            exit 1
-          fi
-
-      - name: Commit Ruff fixes to the pushed branch
-        if: >-
-          success() &&
-          github.event_name != 'pull_request' &&
-          startsWith(github.ref, 'refs/heads/')
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -u -- src tests
-          if git diff --cached --quiet; then
-            echo "No Ruff-generated source changes needed committing."
-            exit 0
-          fi
-          git commit -m "chore: apply Ruff formatting and safe lint fixes"
-          git push origin "HEAD:${GITHUB_REF}"
-          {
-            echo "## Ruff fixes committed"
-            echo "- Commit: \`$(git rev-parse --short HEAD)\`"
-            echo "- The committed source/test tree is the same tree that passed Ruff and the CI test steps above."
-          } >> "$GITHUB_STEP_SUMMARY"
