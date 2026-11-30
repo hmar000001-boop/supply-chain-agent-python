@@ -821,6 +821,7 @@ def test_budget_capacity_is_serialized_across_concurrent_reservations(postgres_s
 
 
 def _calibration_samples_for_scope(scope: MemoryScopeId, prefix: str, start: datetime):
+    from supply_chain_agent.mechanisms.b6 import UncertaintyCalibrationObservation
 
     samples = []
     for dimension in UncertaintyDimension:

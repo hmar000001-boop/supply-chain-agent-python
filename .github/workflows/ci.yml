@@ -72,6 +72,9 @@ jobs:
           set +e
           uv run ruff format --check . > ruff-format-check.txt 2>&1
           format_status=$?
+          # Capture the exact formatter diff as an artifact so a failed format check
+          # can be repaired from CI output without a local Python/Ruff installation.
+          uv run ruff format --diff . > ruff-format-diff.patch 2>&1 || true
           uv run ruff check . --output-format=json > ruff-check.json 2> ruff-check-stderr.txt
           lint_status=$?
           set -e
@@ -90,6 +93,7 @@ jobs:
           format_status = os.environ.get("RUFF_FORMAT_STATUS", "unknown")
           lint_status = os.environ.get("RUFF_LINT_STATUS", "unknown")
           format_output = Path("ruff-format-check.txt").read_text(encoding="utf-8")
+          format_diff = Path("ruff-format-diff.patch").read_text(encoding="utf-8")
           stderr_output = Path("ruff-check-stderr.txt").read_text(encoding="utf-8")
           try:
               diagnostics = json.loads(Path("ruff-check.json").read_text(encoding="utf-8"))
@@ -114,6 +118,17 @@ jobs:
               lines.append("- None")
           if format_output.strip():
               lines.extend(["", "### Formatter output", "```text", format_output.rstrip(), "```"])
+          if format_diff.strip():
+              preview = "\n".join(format_diff.splitlines()[:180])
+              lines.extend(
+                  [
+                      "",
+                      "### Formatter diff preview (first 180 lines; full diff in artifact)",
+                      "```diff",
+                      preview,
+                      "```",
+                  ]
+              )
           if diagnostics:
               lines.extend(["", "### Lint diagnostics"])
               for item in diagnostics:
@@ -130,8 +145,11 @@ jobs:
           if stderr_output.strip():
               lines.extend(["", "### Ruff execution diagnostics", "```text", stderr_output.rstrip(), "```"])
 
+          report = "\n".join(lines) + "\n"
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
-              summary.write("\n".join(lines) + "\n")
+              summary.write(report)
+          # Also print the report in this step's log for mobile-only workflows.
+          print(report)
           PYREPORT
 
       - name: Run non-PostgreSQL unit and framework tests
@@ -179,6 +197,7 @@ jobs:
           name: ruff-validation-${{ github.run_number }}
           path: |
             ruff-format-check.txt
+            ruff-format-diff.patch
             ruff-check.json
             ruff-check-stderr.txt
           if-no-files-found: warn
