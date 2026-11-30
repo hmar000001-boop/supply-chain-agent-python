@@ -1,2 +1,2 @@
 path,change,reason
-.github/workflows/ci.yml,modified,"Reapply Ruff formatter after safe lint fixes and capture final diagnostics"
+.github/workflows/ci.yml,modified,Publish compact and source-context Ruff findings in the GitHub Actions Job Summary

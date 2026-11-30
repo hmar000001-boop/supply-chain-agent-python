@@ -1,30 +1,19 @@
-Ruff cleanup workflow ordering correction — change-only package
+Ruff CI review-report change set
+================================
 
-Purpose
--------
-The previous run reported:
-  format-apply-exit-code.txt = 0
-  safe-fix-exit-code.txt = 1
-  format-check-after-exit-code.txt = 1
-  diff-check-exit-code.txt = 0
+This ZIP contains only the modified workflow file and its patch/manifest. It does not contain the repository.
 
-Ruff's safe lint fixes run after the first formatting pass. Import sorting and
-other safe fixes can leave files requiring another format pass. This update
-reapplies `ruff format .` after `ruff check . --fix`, then gathers the final
-lint statistics and checks formatting.
+Apply at the root of `supply-chain-agent-python`, preserving the `.github/workflows/ci.yml` path.
 
-Contents
---------
-.github/workflows/ci.yml   Replacement workflow file, preserving its repo path
-ci-workflow.patch          Focused diff from the previous Ruff-cleanup workflow
-CHANGESET_MANIFEST.csv     Files in this change-only package
+What changes:
+- Retains the existing Ruff formatting + safe-fix proposal stage and its existing artifact.
+- Adds a report step which publishes the detailed remaining Ruff findings directly into the GitHub Actions Job Summary.
+- Reports before/after counts and counts by rule.
+- Includes source context for non-E501 findings.
+- Groups E501 findings by source file and gives exact line/column, line length and a short source preview.
+- Does not use unsafe fixes, edit committed source, or make remaining Ruff findings a blocking gate.
+- Preserves compile, unit/framework, REQ-09, M8 and PostgreSQL integration stages.
 
-Apply
------
-1. Extract this ZIP at the root of `supply-chain-agent-python`, preserving paths.
-2. Review `.github/workflows/ci.yml` and `ci-workflow.patch`.
-3. Commit and push the workflow change.
-4. Upload the next `ruff-autofix-proposal-N.zip` artifact for review.
+After the workflow runs, open the run summary and copy the `Ruff review report` section here. It is broken into rule/file sections so you can send only one section at a time if needed. The existing artifact still provides the full JSON and patch for archive/debug use.
 
-This package does not include application source, tests, lock files, or the
-entire repository. It does not apply or commit the Ruff-generated source patch.
+Note: this workflow runs the formatter and safe fixes only in the GitHub runner workspace to prepare a proposal. It does not commit or push these changes.
